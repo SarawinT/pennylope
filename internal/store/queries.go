@@ -38,7 +38,8 @@ type Transaction struct {
 	CategoryID    string `json:"category_id"`
 	Note          string `json:"note"`
 	ExcludeReport bool   `json:"exclude_report"`
-	CreatedAt     int64  `json:"-"` // ms; 0 = keep the stored value (or now, for a new row)
+	CreatedAt     int64  `json:"-"`           // ms; 0 = keep the stored value (or now, for a new row)
+	TransferID    string `json:"transfer_id"` // both legs of a transfer share it; "" for income/expense
 	Account       string `json:"account"`
 	Category      string `json:"category"`
 	Currency      string `json:"currency"`
@@ -47,7 +48,7 @@ type Transaction struct {
 func (t Transaction) Data() map[string]any {
 	return map[string]any{
 		"date": t.Date, "amount": t.Amount, "account_id": t.AccountID, "category_id": t.CategoryID,
-		"note": t.Note, "exclude_report": t.ExcludeReport, "created_at": t.CreatedAt,
+		"note": t.Note, "exclude_report": t.ExcludeReport, "created_at": t.CreatedAt, "transfer_id": t.TransferID,
 	}
 }
 
@@ -124,7 +125,7 @@ type TxFilter struct {
 	AccountIDs  []string
 	CategoryIDs []string
 	Query       string // substring of note or category name
-	Type        string // income | expense
+	Type        string // income | expense (transfers left out) | transfer
 	MinAbs      *int64 // on |amount|, minor units
 	MaxAbs      *int64
 	Currency    string
@@ -168,9 +169,11 @@ func (f TxFilter) where() (string, []any) {
 	}
 	switch f.Type {
 	case "income":
-		w = append(w, "t.amount>0")
+		w = append(w, "t.amount>0 AND t.transfer_id=''")
 	case "expense":
-		w = append(w, "t.amount<0")
+		w = append(w, "t.amount<0 AND t.transfer_id=''")
+	case "transfer":
+		w = append(w, "t.transfer_id!=''")
 	}
 	if f.MinAbs != nil {
 		w = append(w, "ABS(t.amount)>=?")
@@ -185,7 +188,7 @@ func (f TxFilter) where() (string, []any) {
 		args = append(args, f.Currency)
 	}
 	if f.OnlyReport {
-		w = append(w, "t.exclude_report=0")
+		w = append(w, "t.exclude_report=0 AND t.transfer_id=''")
 	}
 	return strings.Join(w, " AND "), args
 }
@@ -203,7 +206,7 @@ func (s *Store) Transactions(f TxFilter) ([]Transaction, int, error) {
 	if f.Limit <= 0 {
 		f.Limit = 50
 	}
-	rows, err := s.db.Query(`SELECT t.id, t.date, t.amount, t.account_id, t.category_id, t.note, t.exclude_report,
+	rows, err := s.db.Query(`SELECT t.id, t.date, t.amount, t.account_id, t.category_id, t.note, t.exclude_report, t.transfer_id,
   COALESCE(a.name,''), COALESCE(c.name,''), COALESCE(a.currency,'')`+txFrom+`WHERE `+where+
 		` ORDER BY t.date DESC, t.created_at DESC LIMIT ? OFFSET ?`, append(args, f.Limit, f.Offset)...)
 	if err != nil {
@@ -213,7 +216,7 @@ func (s *Store) Transactions(f TxFilter) ([]Transaction, int, error) {
 	var out []Transaction
 	for rows.Next() {
 		var t Transaction
-		if err := rows.Scan(&t.ID, &t.Date, &t.Amount, &t.AccountID, &t.CategoryID, &t.Note, &t.ExcludeReport, &t.Account, &t.Category, &t.Currency); err != nil {
+		if err := rows.Scan(&t.ID, &t.Date, &t.Amount, &t.AccountID, &t.CategoryID, &t.Note, &t.ExcludeReport, &t.TransferID, &t.Account, &t.Category, &t.Currency); err != nil {
 			return nil, 0, err
 		}
 		out = append(out, t)

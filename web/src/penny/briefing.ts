@@ -4,6 +4,7 @@ import { render } from '../app/router.ts';
 import * as db from '../data/db.ts';
 import { curOf, data } from '../data/derived.ts';
 import { budgetStatus, totals } from '../data/totals.ts';
+import { goalStatuses } from '../data/goals.ts';
 import { addDays, daysBetween, parseDay, today } from '../lib/dates.ts';
 import { esc } from '../lib/dom.ts';
 import { money } from '../lib/money.ts';
@@ -55,6 +56,21 @@ export function briefing() {
     if (save > 0 && !risky.length && frac > 0.5) mood = 'happy';
   }
   items.push({ em: '📅', text: `${startDay() > 1 ? 'Payday' : 'A new month starts'} ${left === 1 ? 'tomorrow' : `on ${when}`}.${pace}`, cta: '<a href="#/reports">See reports</a>' });
+
+  // goals: the one furthest behind this month, or a goal reached this month
+  const goalsLink = '<a href="#/goals">See goals</a>';
+  const gs = goalStatuses(scope()).filter(s => !s.reached || s.added > 0);
+  const behind = gs.filter(s => s.leftNow).sort((a, b) => b.leftNow! / (b.perMonth || 1) - a.leftNow! / (a.perMonth || 1))[0];
+  const reached = gs.find(s => s.reached && s.added > 0);
+  if (reached) {
+    mood = 'happy';
+    items.push({ em: '🎉', text: `You reached ${reached.g.name}: ${money(reached.progress, reached.cur, { noCents: true })} saved!`, cta: goalsLink });
+  } else if (behind) {
+    items.push({ em: behind.g.icon || '🎯', text: `${behind.g.name}: put aside ${money(behind.leftNow!, behind.cur, { noCents: true })} more this month to stay on track (${Math.floor(behind.p * 100)}% there).`,
+      cta: behind.g.mode === 'saved' ? `<button class="link" data-action="goal-add" data-id="${esc(behind.g.id)}">Set aside</button>` : `<button class="link" data-action="goal-transfer" data-id="${esc(behind.g.id)}">Transfer in</button>` });
+  } else if (gs.some(s => s.perMonth !== null)) {
+    items.push({ em: '🚩', text: `Your goals are on track this month.`, cta: goalsLink });
+  }
 
   // yesterday
   const y = addDays(today(), -1), sc = scope();

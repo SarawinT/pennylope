@@ -3,7 +3,7 @@
 // Conflicts resolve last-write-wins on (updated_at, device), same as the Go hub.
 import type { Change, RowData, TableName, Tables } from '../types.ts';
 
-export const TABLES: readonly TableName[] = ['settings', 'accounts', 'categories', 'budgets', 'transactions'];
+export const TABLES: readonly TableName[] = ['settings', 'accounts', 'categories', 'budgets', 'goals', 'transactions', 'goal_entries'];
 const isTable = (t: string): t is TableName => (TABLES as readonly string[]).includes(t);
 
 interface StoredRecord {
@@ -31,6 +31,8 @@ interface Meta {
   hub: string;
   lastSync: number;
   clock: number;
+  /** The tables this app version knew at its last sync. */
+  tables: string;
 }
 
 export type SyncStatus = 'idle' | 'syncing' | 'ok' | 'offline' | 'unpaired';
@@ -38,7 +40,7 @@ export type SyncStatus = 'idle' | 'syncing' | 'ok' | 'offline' | 'unpaired';
 export type ChangeKind = 'local' | 'remote' | 'sync' | 'paired';
 
 const mem = Object.fromEntries(TABLES.map(t => [t, new Map<string, StoredRecord>()])) as Record<TableName, Map<string, StoredRecord>>;
-const meta: Meta = { device: '', cursor: 0, hub: '', lastSync: 0, clock: 0 };
+const meta: Meta = { device: '', cursor: 0, hub: '', lastSync: 0, clock: 0, tables: '' };
 let idb: IDBDatabase;
 let version = 0; // bumps on every data change (for memoized views)
 const listeners = new Set<(kind: ChangeKind) => void>();
@@ -77,6 +79,9 @@ export async function open() {
   for (const m of metas) meta[m.k] = m.v;
   for (const r of recs) mem[r.table]?.set(r.id, r);
   if (!meta.device) { meta.device = 'web-' + uid().slice(0, 10); await saveMeta(); }
+  // An older version skipped the rows of tables it didn't know yet (goals) while its cursor moved past them:
+  // pull everything again once, so this version gets them. Last-write-wins makes the repeat harmless.
+  if (meta.tables !== TABLES.join(',')) { meta.cursor = 0; meta.tables = TABLES.join(','); await saveMeta(); }
   sync.lastSync = meta.lastSync;
   sync.pending = countDirty();
   version++;

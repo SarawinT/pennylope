@@ -1,7 +1,7 @@
 // Pieces of HTML several pages share, and the actions they carry.
 import { onChange, onClick } from '../app/actions.ts';
 import { render, route } from '../app/router.ts';
-import { curOf, data, inAcc } from '../data/derived.ts';
+import { curOf, data, inAcc, peerOf } from '../data/derived.ts';
 import { budgetStatus, type Totals } from '../data/totals.ts';
 import { addMonths, dayLabel, monthLabel, shortDate } from '../lib/dates.ts';
 import { esc, safeColor } from '../lib/dom.ts';
@@ -79,7 +79,19 @@ export function stat(label: string, value: string, sub = '', cls = '', em = '', 
   return `<div class="card stat ${tone}"><div class="label">${em ? `<span class="em">${em}</span>` : ''}${esc(label)}</div><div class="value ${cls}">${value}</div>${sub ? `<div class="sub">${sub}</div>` : ''}</div>`;
 }
 
+/** One leg of a transfer: "Transfer to Port USD", in neutral colours. */
+function transferRow(t: Transaction) {
+  const { acc, accounts } = data(), a = acc.get(t.account_id), peer = peerOf(t), other = acc.get(peer?.account_id || '');
+  const title = `Transfer ${t.amount < 0 ? 'to' : 'from'} ${other?.name || 'another account'}`;
+  const meta = [t.note, accounts.length > 1 && !scope() ? a?.name : ''].filter(Boolean).join(' · ');
+  return `<button class="tx transfer" data-action="edit-tx" data-id="${esc(t.id)}">
+    <span class="ico xfer-ico" aria-hidden="true">🔁</span>
+    <span class="main"><div class="title">${esc(title)}</div><div class="meta">${esc(meta)}</div></span>
+    <span class="amount xfer">${money(t.amount, a?.currency, { sign: true })}</span></button>`;
+}
+
 export function txRow(t: Transaction) {
+  if (t.transfer_id) return transferRow(t);
   const { cat, acc, accounts } = data();
   const c = cat.get(t.category_id), a = acc.get(t.account_id);
   const meta = [t.note, accounts.length > 1 && !scope() ? a?.name : ''].filter(Boolean).join(' · ');
@@ -102,7 +114,7 @@ export function txGroups(list: Transaction[]) {
   for (const t of list) {
     if (t.date !== day) { flush(); day = t.date; buf = []; sum = 0; }
     buf.push(txRow(t));
-    if (!t.exclude_report && curOf(t) === cur) sum += t.amount;
+    if (!t.exclude_report && !t.transfer_id && curOf(t) === cur) sum += t.amount;
   }
   flush();
   return out;

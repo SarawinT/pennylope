@@ -54,7 +54,7 @@ func txProps() map[string]any {
 
 // All returns every tool, in a stable order.
 func All() []Tool {
-	return []Tool{
+	list := []Tool{
 		{Name: "list_accounts", ReadOnly: true, Description: "List accounts (wallets) with currency and current balance.",
 			InputSchema: obj(map[string]any{}), handler: listAccounts},
 		{Name: "list_categories", ReadOnly: true, Description: "List categories with type (income/expense), icon, parent group and account. Each account has its own category list. Categories can be grouped one level deep (e.g. Food & Beverage > Meal); filtering by a parent includes its children.",
@@ -65,26 +65,26 @@ func All() []Tool {
 				"account":    str("Account name or id"),
 				"category":   map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Category names or ids"},
 				"query":      str("Text to match in note or category name"),
-				"type":       enum("Only income or only expense", "expense", "income"),
+				"type":       enum("Only income, only expense, or only transfers between accounts (income and expense leave transfers out)", "expense", "income", "transfer"),
 				"min_amount": num("Minimum absolute amount"), "max_amount": num("Maximum absolute amount"),
 				"limit": num("Max results (default 50, max 500)"), "offset": num("Skip this many results"),
 			}), handler: searchTransactions},
-		{Name: "add_transaction", Description: "Record one income or expense.",
+		{Name: "add_transaction", Description: "Record one income or expense. For money moved between two accounts use add_transfer instead.",
 			InputSchema: obj(txProps(), "amount", "category"), handler: addTransaction},
 		{Name: "add_transactions", Description: "Record several transactions at once.",
 			InputSchema: obj(map[string]any{"transactions": map[string]any{"type": "array", "items": obj(txProps(), "amount", "category")}}, "transactions"),
 			handler:     addTransactions},
-		{Name: "update_transaction", Description: "Change fields of one or more transactions (give id or ids). Only the fields you pass change.",
+		{Name: "update_transaction", Description: "Change fields of one or more transactions (give id or ids). Only the fields you pass change. Transfers are changed with update_transfer.",
 			InputSchema: func() map[string]any {
 				p := txProps()
 				p["id"] = str("Transaction id")
 				p["ids"] = map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Several transaction ids to change the same way"}
 				return obj(p)
 			}(), handler: updateTransaction},
-		{Name: "delete_transaction", Description: "Delete one or more transactions by id.",
+		{Name: "delete_transaction", Description: "Delete one or more transactions by id. Deleting one leg of a transfer deletes the whole transfer.",
 			InputSchema: obj(map[string]any{"id": str("Transaction id"), "ids": map[string]any{"type": "array", "items": map[string]any{"type": "string"}}}),
 			handler:     deleteTransaction},
-		{Name: "get_summary", ReadOnly: true, Description: "Totals of income, expense and net, grouped by category, month, year, day, account or all. Excludes rows flagged exclude_report. Amounts are per currency. group_by month follows the month start day (see get_settings); to total one month, pass that month's from/to dates.",
+		{Name: "get_summary", ReadOnly: true, Description: "Totals of income, expense and net, grouped by category, month, year, day, account or all. Excludes rows flagged exclude_report and transfers between accounts. Amounts are per currency. group_by month follows the month start day (see get_settings); to total one month, pass that month's from/to dates.",
 			InputSchema: obj(map[string]any{
 				"from": str("Start date inclusive, " + dateDesc), "to": str("End date inclusive, " + dateDesc),
 				"group_by": enum("Grouping (default category). category_group rolls child categories up into their parent group", "category", "category_group", "month", "year", "day", "account", "all"),
@@ -123,6 +123,8 @@ func All() []Tool {
 			InputSchema: obj(map[string]any{"account": str("Account name or id"), "name": str("New name"), "currency": str("Currency code"), "archived": boolean("Archived")}, "account"),
 			handler:     updateAccount},
 	}
+	list = append(list, transferTools()...)
+	return append(list, goalTools()...)
 }
 
 // Call runs a tool by name with JSON arguments.
@@ -298,10 +300,40 @@ type txOut struct {
 	Category string  `json:"category"`
 	Note     string  `json:"note,omitempty"`
 	Excluded bool    `json:"exclude_report,omitempty"`
+	// Transfers: both legs share transfer_id; transfer_with is the other leg's account.
+	TransferID   string `json:"transfer_id,omitempty"`
+	TransferWith string `json:"transfer_with,omitempty"`
 }
 
 func outTx(t store.Transaction) txOut {
-	return txOut{t.ID, t.Date, toMajor(t.Amount), t.Currency, t.Account, t.Category, t.Note, t.ExcludeReport}
+	o := txOut{ID: t.ID, Date: t.Date, Amount: toMajor(t.Amount), Currency: t.Currency, Account: t.Account, Category: t.Category, Note: t.Note, Excluded: t.ExcludeReport}
+	if t.TransferID != "" {
+		o.TransferID, o.Category, o.Excluded = t.TransferID, "Transfer", false
+	}
+	return o
+}
+
+// outTxs shapes transactions for output, naming the other account of each transfer.
+func outTxs(s *store.Store, txs []store.Transaction) []txOut {
+	out := []txOut{}
+	peer := map[string][]store.Transaction{}
+	for _, t := range txs {
+		o := outTx(t)
+		if t.TransferID != "" {
+			legs, ok := peer[t.TransferID]
+			if !ok {
+				legs, _ = s.TransferLegs(t.TransferID)
+				peer[t.TransferID] = legs
+			}
+			for _, l := range legs {
+				if l.ID != t.ID {
+					o.TransferWith = l.Account
+				}
+			}
+		}
+		out = append(out, o)
+	}
+	return out
 }
 
 // Handlers ---------------------------------------------------------------------
@@ -429,10 +461,7 @@ func searchTransactions(s *store.Store, raw json.RawMessage) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := []txOut{}
-	for _, t := range txs {
-		out = append(out, outTx(t))
-	}
+	out := outTxs(s, txs)
 	return map[string]any{"total": total, "returned": len(out), "transactions": out}, nil
 }
 
@@ -623,6 +652,9 @@ func updateTransaction(s *store.Store, raw json.RawMessage) (any, error) {
 		if err != nil {
 			return nil, err
 		}
+		if t.TransferID != "" {
+			return nil, fmt.Errorf("transaction %s is part of a transfer between accounts; use update_transfer", id)
+		}
 		if err := a.apply(s, &t, false); err != nil {
 			return nil, err
 		}
@@ -656,13 +688,26 @@ func deleteTransaction(s *store.Store, raw json.RawMessage) (any, error) {
 	}
 	var changes []store.Change
 	var deleted []txOut
+	done := map[string]bool{}
 	for _, id := range ids {
 		t, err := fetchTx(s, id)
 		if err != nil {
 			return nil, err
 		}
-		changes = append(changes, store.Change{Table: "transactions", ID: id, Deleted: true, Data: t.Data()})
-		deleted = append(deleted, outTx(t))
+		legs := []store.Transaction{t}
+		if t.TransferID != "" { // a transfer goes as a whole
+			if legs, err = s.TransferLegs(t.TransferID); err != nil {
+				return nil, err
+			}
+		}
+		for _, l := range legs {
+			if done[l.ID] {
+				continue
+			}
+			done[l.ID] = true
+			changes = append(changes, store.Change{Table: "transactions", ID: l.ID, Deleted: true, Data: l.Data()})
+			deleted = append(deleted, outTx(l))
+		}
 	}
 	return map[string]any{"deleted": deleted}, s.PutMany(changes)
 }

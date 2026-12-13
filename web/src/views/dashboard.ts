@@ -10,6 +10,8 @@ import { addDays, addMonths, monthLabel, parseDay, shortDate } from '../lib/date
 import { $, esc, isLocal } from '../lib/dom.ts';
 import { money, short } from '../lib/money.ts';
 import { briefing } from '../penny/briefing.ts';
+import { setAside } from '../data/goals.ts';
+import { goalRows } from './goals.ts';
 import { ava, penny } from '../penny/penny.ts';
 import { monthEnd, monthStart } from '../state/month.ts';
 import { currency, scope } from '../state/scope.ts';
@@ -25,8 +27,8 @@ function onboarding() {
 }
 
 function accountRow(a: Account, sc: string) {
-  const on = a.id === sc;
-  return `<div class="row acc-row ${on ? 'on' : ''}" data-action="scope-set" data-id="${on ? '' : esc(a.id)}" role="button" tabindex="0" title="${on ? 'Show all accounts' : 'Show only this account'}"><span class="acc-ico ${a.currency === 'USD' ? 'usd' : ''}">${accIcon(a)}</span><span class="grow name">${esc(a.name)} <span class="badge">${esc(a.currency)}</span></span><span class="num" style="font-weight:600">${money(data().balance.get(a.id) || 0, a.currency)}</span></div>`;
+  const on = a.id === sc, aside = setAside(a.id);
+  return `<div class="row acc-row ${on ? 'on' : ''}" data-action="scope-set" data-id="${on ? '' : esc(a.id)}" role="button" tabindex="0" title="${on ? 'Show all accounts' : 'Show only this account'}"><span class="acc-ico ${a.currency === 'USD' ? 'usd' : ''}">${accIcon(a)}</span><span class="grow"><span class="name">${esc(a.name)} <span class="badge">${esc(a.currency)}</span></span>${aside ? `<span class="acc-aside muted small">🐷 ${money(aside, a.currency, { noCents: true })} set aside for goals</span>` : ''}</span><span class="num" style="font-weight:600">${money(data().balance.get(a.id) || 0, a.currency)}</span></div>`;
 }
 
 defineView('', {
@@ -38,7 +40,7 @@ defineView('', {
     const bal = accounts.filter(inScope).reduce((s, a) => s + (balance.get(a.id) || 0), 0);
     const prev = totals(monthStart(addMonths(m, -1)), monthEnd(addMonths(m, -1)), cur);
     const delta = prev.exp ? Math.round(((T.exp - prev.exp) / prev.exp) * 100) : null;
-    const recent = txs.filter(t => t.date <= to && (!sc || t.account_id === sc)).slice(0, 6);
+    const recent = txs.filter(t => t.date <= to && (!sc || t.account_id === sc)).slice(0, 6), goals = goalRows(3);
     return `${onboarding()}
     <div class="page-head"><h1>Overview</h1>${phoneSync()}${scopePicker()}${currencySelect()}${monthNav(m, 'month')}</div>
     ${briefing()}
@@ -56,7 +58,8 @@ defineView('', {
       <div class="card"><h2><span class="h-em">🏦</span>Accounts<span class="spacer"></span><a href="#/manage">Manage</a></h2><div class="rows">
         ${accounts.filter(a => !a.archived).map(a => accountRow(a, sc)).join('') || '<div class="empty">No accounts</div>'}
       </div>
-      ${budgets.length ? `<h2 style="margin-top:18px"><span class="h-em">🎯</span>Budgets<span class="spacer"></span><a href="#/budgets">All</a></h2>${budgetRows(m, 4)}` : ''}</div>
+      ${budgets.length ? `<h2 style="margin-top:18px"><span class="h-em">🎯</span>Budgets<span class="spacer"></span><a href="#/budgets">All</a></h2>${budgetRows(m, 4)}` : ''}
+      ${goals ? `<h2 style="margin-top:18px"><span class="h-em">🚩</span>Goals<span class="spacer"></span><a href="#/goals">All</a></h2>${goals}` : ''}</div>
       <div class="card span-2"><h2><span class="h-em">🕒</span>Recent<span class="spacer"></span><a href="#/transactions">All transactions</a></h2>${recent.length ? `<div class="tx-list">${recent.map(txRow).join('')}</div>` : '<div class="empty">No transactions</div>'}</div>
     </div>`;
   },

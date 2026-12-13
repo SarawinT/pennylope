@@ -23,15 +23,20 @@ import (
 
 // Tables lists every synced table and its data columns (sync columns excluded).
 var Tables = map[string][]string{
-	"accounts":     {"name", "currency", "archived", "sort"},
-	"categories":   {"name", "type", "icon", "color", "parent_id", "account_id"},
-	"transactions": {"date", "amount", "account_id", "category_id", "note", "exclude_report", "created_at"},
+	"accounts":   {"name", "currency", "archived", "sort"},
+	"categories": {"name", "type", "icon", "color", "parent_id", "account_id"},
+	// transfer_id links the two legs of a transfer between accounts (both carry the same id).
+	"transactions": {"date", "amount", "account_id", "category_id", "note", "exclude_report", "created_at", "transfer_id"},
 	"budgets":      {"category_id", "amount"},
 	"settings":     {"value"}, // id = setting name, e.g. month_start_day
+	// A savings goal in an account. mode "account": progress is the account's balance;
+	// mode "saved": progress is the sum of its goal_entries (money set aside, not moved).
+	"goals":        {"name", "icon", "color", "account_id", "mode", "target", "deadline", "archived", "sort"},
+	"goal_entries": {"goal_id", "date", "amount", "note"}, // amount > 0 adds to a goal, < 0 takes out
 }
 
 // TableOrder is the order changes are emitted in (parents before children).
-var TableOrder = []string{"settings", "accounts", "categories", "budgets", "transactions"}
+var TableOrder = []string{"settings", "accounts", "categories", "budgets", "goals", "transactions", "goal_entries"}
 
 const schema = `
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -54,7 +59,18 @@ CREATE TABLE IF NOT EXISTS budgets (
 CREATE TABLE IF NOT EXISTS settings (
   id TEXT PRIMARY KEY, value TEXT NOT NULL DEFAULT '',
   updated_at INTEGER NOT NULL, device TEXT NOT NULL DEFAULT '', deleted INTEGER NOT NULL DEFAULT 0, seq INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS goals (
+  id TEXT PRIMARY KEY, name TEXT NOT NULL DEFAULT '', icon TEXT NOT NULL DEFAULT '', color TEXT NOT NULL DEFAULT '',
+  account_id TEXT NOT NULL DEFAULT '', mode TEXT NOT NULL DEFAULT 'saved', target INTEGER NOT NULL DEFAULT 0,
+  deadline TEXT NOT NULL DEFAULT '', archived INTEGER NOT NULL DEFAULT 0, sort INTEGER NOT NULL DEFAULT 0,
+  updated_at INTEGER NOT NULL, device TEXT NOT NULL DEFAULT '', deleted INTEGER NOT NULL DEFAULT 0, seq INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS goal_entries (
+  id TEXT PRIMARY KEY, goal_id TEXT NOT NULL DEFAULT '', date TEXT NOT NULL DEFAULT '', amount INTEGER NOT NULL DEFAULT 0,
+  note TEXT NOT NULL DEFAULT '',
+  updated_at INTEGER NOT NULL, device TEXT NOT NULL DEFAULT '', deleted INTEGER NOT NULL DEFAULT 0, seq INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS set_seq ON settings(seq);
+CREATE INDEX IF NOT EXISTS goal_seq ON goals(seq);
+CREATE INDEX IF NOT EXISTS gent_seq ON goal_entries(seq);
 CREATE INDEX IF NOT EXISTS tx_date ON transactions(date);
 CREATE INDEX IF NOT EXISTS tx_seq ON transactions(seq);
 CREATE INDEX IF NOT EXISTS acc_seq ON accounts(seq);
@@ -207,7 +223,15 @@ func migrate(db *sql.DB) error {
 			}
 		}
 	}
-	return nil
+	if ok, err := has("transactions", "transfer_id"); err != nil {
+		return err
+	} else if !ok {
+		if _, err := db.Exec(`ALTER TABLE transactions ADD COLUMN transfer_id TEXT NOT NULL DEFAULT ''`); err != nil {
+			return err
+		}
+	}
+	_, err := db.Exec(`CREATE INDEX IF NOT EXISTS tx_transfer ON transactions(transfer_id) WHERE transfer_id != ''`)
+	return err
 }
 
 func (s *Store) Close() error { return s.db.Close() }
@@ -313,12 +337,21 @@ func (s *Store) Apply(changes []Change) (int, error) {
 		var curU int64
 		var curD string
 		err := tx.QueryRow(`SELECT updated_at, device FROM `+c.Table+` WHERE id=?`, c.ID).Scan(&curU, &curD)
-		if err == nil && c.Table == "transactions" && normalize("created_at", c.Data["created_at"]) == int64(0) {
-			// Writers that don't know created_at (older app versions, edits
-			// built from scratch) keep the original creation time.
-			var created int64
-			if e := tx.QueryRow(`SELECT created_at FROM transactions WHERE id=?`, c.ID).Scan(&created); e == nil {
-				c.Data = withKey(c.Data, "created_at", created)
+		if err == nil && c.Table == "transactions" {
+			// Writers that don't know created_at or transfer_id (older app
+			// versions, edits built from scratch) keep the stored values.
+			_, hasTransfer := c.Data["transfer_id"]
+			if normalize("created_at", c.Data["created_at"]) == int64(0) || !hasTransfer {
+				var created int64
+				var transfer string
+				if e := tx.QueryRow(`SELECT created_at, transfer_id FROM transactions WHERE id=?`, c.ID).Scan(&created, &transfer); e == nil {
+					if normalize("created_at", c.Data["created_at"]) == int64(0) {
+						c.Data = withKey(c.Data, "created_at", created)
+					}
+					if !hasTransfer {
+						c.Data = withKey(c.Data, "transfer_id", transfer)
+					}
+				}
 			}
 		}
 		exists := err == nil
@@ -350,7 +383,7 @@ func (s *Store) Apply(changes []Change) (int, error) {
 	return accepted, tx.Commit()
 }
 
-var intCols = map[string]bool{"archived": true, "sort": true, "amount": true, "exclude_report": true, "created_at": true}
+var intCols = map[string]bool{"archived": true, "sort": true, "amount": true, "exclude_report": true, "created_at": true, "target": true}
 
 // withKey returns a copy of m with k set to v (the caller's map is untouched).
 func withKey(m map[string]any, k string, v any) map[string]any {

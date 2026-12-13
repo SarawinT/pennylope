@@ -32,7 +32,8 @@ export function render() {
   const r = route();
   if (r !== 'settings') ui.pennyDraft = null; // leaving Settings discards an unsaved Penny
   const view = views.get(r) || views.get('')!;
-  $$<HTMLAnchorElement>('.nav a').forEach(a => a.classList.toggle('active', (a.dataset.route === 'dashboard' ? '' : a.dataset.route) === r));
+  // a nav link can stand for several routes (data-route="budgets goals")
+  $$<HTMLAnchorElement>('.nav a').forEach(a => a.classList.toggle('active', (a.dataset.route || '').split(' ').map(x => (x === 'dashboard' ? '' : x)).includes(r)));
   const main = $('#view');
   const y = r === lastRoute ? scrollY : 0;
   $('#fab').hidden = !!view.noFab;

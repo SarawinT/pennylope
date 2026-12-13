@@ -13,7 +13,7 @@ export interface TxFilter {
   category: string;
   /** Only that category, not a group's sub-categories. */
   exactCat?: boolean;
-  type: '' | 'income' | 'expense';
+  type: '' | 'income' | 'expense' | 'transfer';
   limit: number;
 }
 

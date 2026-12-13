@@ -3,10 +3,11 @@
 import { onClick } from '../app/actions.ts';
 import { calcInput } from '../components/calc-input.ts';
 import { icon } from '../components/fragments.ts';
-import { closeBtn, fields, openSheet } from '../components/sheet.ts';
+import { closeBtn, fields, openSheet, sheet } from '../components/sheet.ts';
 import { toast } from '../components/toast.ts';
 import * as db from '../data/db.ts';
 import { data, inAcc } from '../data/derived.ts';
+import { catSuggestions } from '../data/suggest.ts';
 import { budgetFor, spentFor } from '../data/totals.ts';
 import { parseAmount } from '../lib/calc.ts';
 import { daysBetween, monthLabel, today } from '../lib/dates.ts';
@@ -17,6 +18,7 @@ import { ava, penny } from '../penny/penny.ts';
 import { monthEnd, monthOf, thisMonth } from '../state/month.ts';
 import { scope } from '../state/scope.ts';
 import { strip, type CategoryType, type RowData } from '../types.ts';
+import { transferEditor, typeSeg, type TransferPreset } from './transfer.ts';
 
 interface TxForm {
   amount: HTMLInputElement;
@@ -37,14 +39,31 @@ function budgetLeft(catId: string, date: string, amount: number, exceptId = '') 
   return { m, name: data().cat.get(b.category_id)?.name || '', rest: b.amount - spentFor(b, m, exceptId) - amount };
 }
 
-export function txEditor(id?: string) {
+/** Open the transfer sheet in place of this one, carrying over what's typed. */
+function toTransfer(p: TransferPreset) {
+  sheet().close();
+  transferEditor(undefined, p, toTx);
+}
+/** Open the transaction sheet for a new expense or income, carrying over what the transfer sheet had. */
+export function toTx(type: CategoryType, p: TransferPreset) {
+  sheet().close();
+  txEditor(undefined, { type, amount: p.amount, date: p.date, account: p.from, note: p.note });
+}
+
+/** Values to start a new transaction with. */
+export interface TxPreset { type?: CategoryType; amount?: string; date?: string; account?: string; note?: string }
+
+export function txEditor(id?: string, preset: TxPreset = {}) {
   const { accounts, acc } = data();
   const t = id ? db.get('transactions', id) : null;
   if (id && !t) return;
-  let type: CategoryType = t ? (t.amount > 0 ? 'income' : 'expense') : 'expense';
+  if (t?.transfer_id) { transferEditor(t.transfer_id, {}, toTx); return; }
+  let type: CategoryType = t ? (t.amount > 0 ? 'income' : 'expense') : preset.type || 'expense';
   let catId = t?.category_id || '';
+  let picked = !!t; // chosen by hand (or an existing entry): suggestions then never change it
+  let auto = false; // catId came from a suggestion, so it goes again if the note stops matching
   const last = localStorage.getItem(LAST_ACCOUNT) || '';
-  const defAcc = t?.account_id || scope() || (acc.has(last) ? last : accounts.find(a => !a.archived)?.id) || '';
+  const defAcc = t?.account_id || (acc.has(preset.account || '') ? preset.account! : '') || scope() || (acc.has(last) ? last : accounts.find(a => !a.archived)?.id) || '';
   let accId = defAcc;
 
   // Groups with their sub-categories underneath, as on Categories & Accounts.
@@ -68,18 +87,19 @@ export function txEditor(id?: string) {
   openSheet(`
     <div class="sheet-head">${ava('noted', 34)}<h3>${t ? 'Edit transaction' : 'New transaction'}</h3>${closeBtn}</div>
     ${t ? '' : `<p class="muted small sheet-sub">${esc(penny().name)} files it and tells you what's left in the budget.</p>`}
-    <div class="seg" id="tx-type">${(['expense', 'income'] as const).map(k => `<button type="button" data-type="${k}" class="t-${k.slice(0, 3)} ${type === k ? 'on' : ''}">${k === 'expense' ? '📤 Expense' : '📥 Income'}</button>`).join('')}</div>
+    ${t ? `<div class="seg" id="tx-type">${(['expense', 'income'] as const).map(k => `<button type="button" data-type="${k}" class="t-${k.slice(0, 3)} ${type === k ? 'on' : ''}">${k === 'expense' ? '📤 Expense' : '📥 Income'}</button>`).join('')}</div>` : typeSeg(type)}
     <div class="amount-wrap"><span class="cur" id="tx-cur">${esc(acc.get(defAcc)?.currency || 'THB')}</span>
-      <input class="amount-input num t-${type.slice(0, 3)}" name="amount" inputmode="decimal" autocomplete="off" placeholder="0.00" aria-label="Amount" value="${t ? (Math.abs(t.amount) / 100).toFixed(2).replace(/\.00$/, '') : ''}"></div>
+      <input class="amount-input num t-${type.slice(0, 3)}" name="amount" inputmode="decimal" autocomplete="off" placeholder="0.00" aria-label="Amount" value="${t ? (Math.abs(t.amount) / 100).toFixed(2).replace(/\.00$/, '') : esc(preset.amount || '')}"></div>
+    <label class="field">Note<input class="input" name="note" value="${esc(t?.note ?? preset.note ?? '')}" placeholder="What for? (optional)" autocomplete="off"></label>
     <div class="field"><span id="cat-label">Category</span><button type="button" class="input dd-btn cat-btn" id="cat-btn" aria-haspopup="dialog" aria-labelledby="cat-label cat-btn">${chosen()}${CHEV}</button></div>
+    <div class="sugg" id="cat-sugg" hidden></div>
     <dialog class="sheet cat-sheet" id="cat-pop" aria-label="Pick a category">
       <div class="sheet-head"><h3>Category</h3><button type="button" class="btn icon" id="cat-close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
       <input class="input" id="cat-search" type="search" placeholder="Search categories" aria-label="Search categories" autocomplete="off">
       <div class="picklist" id="chips" role="radiogroup" aria-label="Category">${chips()}</div>
     </dialog>
-    <div class="two"><label class="field">Date<input class="input" type="date" name="date" value="${esc(t?.date || today())}" required></label>
+    <div class="two"><label class="field">Date<input class="input" type="date" name="date" value="${esc(t?.date || preset.date || today())}" required></label>
       <label class="field">Account<select class="input" name="account">${accounts.filter(a => !a.archived || a.id === defAcc).map(a => `<option value="${esc(a.id)}" ${a.id === defAcc ? 'selected' : ''}>${esc(a.name)} (${esc(a.currency)})</option>`).join('')}</select></label></div>
-    <label class="field">Note<input class="input" name="note" value="${esc(t?.note || '')}" placeholder="Optional"></label>
     <label class="check small"><input type="checkbox" name="excl" ${t?.exclude_report ? 'checked' : ''}> Exclude from reports</label>
     <div class="penny-note" id="tx-hint" aria-live="polite" hidden></div>
     <div class="actions">${t ? '<button class="btn danger left" value="delete" formnovalidate>Delete</button>' : ''}<button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="save">Save</button></div>`,
@@ -124,6 +144,31 @@ export function txEditor(id?: string) {
 
     form => {
       const f = fields<TxForm>(form);
+      const suggEl = $('#cat-sugg', form);
+      // Suggested categories: from past notes like this one (the best is picked for you until you pick one
+      // yourself), or with no note yet, the ones you've used most lately.
+      const suggest = () => {
+        const { fromNote, list } = catSuggestions(f.note.value, type, accId);
+        if (t && !fromNote) { suggEl.hidden = true; return; }
+        const want = fromNote && list[0] ? list[0].c.id : '';
+        if (!picked && want !== catId && (want || auto)) {
+          catId = want;
+          auto = !!want;
+          $$('.pick', chipsEl).forEach(x => { const on = x.dataset.cat === catId; x.classList.toggle('on', on); x.setAttribute('aria-checked', String(on)); });
+          showChosen();
+          hint();
+        }
+        suggEl.hidden = !list.length;
+        suggEl.innerHTML = `<span class="muted small">${fromNote ? 'Usually' : 'Recent'}</span>` + list.map(({ c, uses }) =>
+          `<button type="button" class="chip ${c.id === catId ? 'on' : ''}" data-sugg="${esc(c.id)}" aria-pressed="${c.id === catId}" title="${fromNote ? `Used ${plural(uses, 'time')} for notes like this` : `Used ${plural(uses, 'time')} lately`}">${icon(c)}${esc(c.name)}</button>`).join('');
+      };
+      suggEl.addEventListener('click', e => {
+        const b = (e.target as Element).closest<HTMLElement>('[data-sugg]');
+        if (!b) return;
+        catId = b.dataset.sugg!;
+        picked = true;
+        refresh();
+      });
       const chipsEl = $('#chips', form), search = $<HTMLInputElement>('#cat-search', form), hintEl = $('#tx-hint', form);
       const catBtn = $<HTMLButtonElement>('#cat-btn', form), pop = $<HTMLDialogElement>('#cat-pop', form);
       const showChosen = () => { catBtn.innerHTML = chosen() + CHEV; };
@@ -156,29 +201,34 @@ export function txEditor(id?: string) {
         hintEl.classList.toggle('over', left.rest < 0);
         hintEl.hidden = false;
       };
-      const refresh = () => { chipsEl.innerHTML = chips(); filter(); showChosen(); hint(); };
+      const refresh = () => { chipsEl.innerHTML = chips(); filter(); showChosen(); hint(); suggest(); };
 
       $('#tx-type', form).addEventListener('click', e => {
         const b = (e.target as Element).closest<HTMLButtonElement>('button');
         if (!b) return;
+        if (b.dataset.type === 'transfer') { toTransfer({ amount: f.amount.value, date: f.date.value, from: f.account.value, note: f.note.value }); return; }
         type = b.dataset.type as CategoryType;
         $$('#tx-type button', form).forEach(x => x.classList.toggle('on', x === b));
         f.amount.className = 'amount-input num t-' + type.slice(0, 3);
         if (data().cat.get(catId)?.type !== type) catId = '';
+        if (!catId) picked = false;
         refresh();
       });
       chipsEl.addEventListener('click', e => {
         const b = (e.target as Element).closest<HTMLElement>('.pick');
         if (!b) return;
         catId = b.dataset.cat!;
+        picked = true;
         $$('.pick', chipsEl).forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-checked', String(x === b)); });
         showChosen();
         hint();
+        suggest();
         pop.close();
       });
       calcInput(f.amount);
       search.addEventListener('input', filter);
       f.amount.addEventListener('input', hint);
+      f.note.addEventListener('input', suggest);
       f.date.addEventListener('change', hint);
       f.excl.addEventListener('change', hint);
       f.account.addEventListener('change', () => {
@@ -187,9 +237,11 @@ export function txEditor(id?: string) {
         // switch to the new account's category with the same name, if it has one
         const cur = data().cat.get(catId);
         if (cur && !inAcc(cur, accId)) catId = data().categories.find(c => inAcc(c, accId) && c.type === cur.type && c.name.toLowerCase() === cur.name.toLowerCase())?.id || '';
+        if (!catId) picked = false;
         refresh();
       });
       hint();
+      suggest();
       if (!t && (matchMedia('(min-width: 900px)').matches || matchMedia('(pointer: coarse)').matches)) f.amount.focus();
     });
 }

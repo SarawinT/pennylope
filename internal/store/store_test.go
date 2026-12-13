@@ -251,3 +251,35 @@ func TestLegacyDataMoves(t *testing.T) {
 		t.Errorf("FINMGR_DIR not honoured")
 	}
 }
+
+// An older app version writes a transaction without transfer_id: the hub keeps
+// the stored link instead of breaking the transfer.
+func TestTransferIDKeptForOldWriters(t *testing.T) {
+	s, err := Open(filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	leg := Transaction{Date: "2026-12-01", Amount: -100, AccountID: "a", ExcludeReport: true, TransferID: "tr1"}
+	if _, err := s.Put("transactions", "x", leg.Data(), false); err != nil {
+		t.Fatal(err)
+	}
+	old := leg.Data()
+	delete(old, "transfer_id")
+	old["note"] = "edited on an old phone"
+	if _, err := s.Put("transactions", "x", old, false); err != nil {
+		t.Fatal(err)
+	}
+	legs, err := s.TransferLegs("tr1")
+	if err != nil || len(legs) != 1 || legs[0].Note != "edited on an old phone" {
+		t.Fatalf("legs %v, err %v", legs, err)
+	}
+	// a writer that knows the column can still clear it
+	leg.TransferID = ""
+	if _, err := s.Put("transactions", "x", leg.Data(), false); err != nil {
+		t.Fatal(err)
+	}
+	if legs, _ := s.TransferLegs("tr1"); len(legs) != 0 {
+		t.Fatalf("transfer_id not cleared: %v", legs)
+	}
+}
