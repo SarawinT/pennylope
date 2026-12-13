@@ -1,0 +1,16 @@
+{
+  "name": "pennylope-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "watch": "node build.mjs --watch",
+    "check": "tsc -p tsconfig.json && tsc -p src/sw/tsconfig.json && tsc -p test/tsconfig.json",
+    "test": "node --test test/*.test.ts"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "esbuild": "0.28.2",
+    "typescript": "7.0.2"
+  }
+}

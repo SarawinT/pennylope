@@ -1,0 +1,79 @@
+// Penny's briefing on Overview: budgets at risk, payday and saving pace, and yesterday's spending.
+import { onClick } from '../app/actions.ts';
+import { render } from '../app/router.ts';
+import * as db from '../data/db.ts';
+import { curOf, data } from '../data/derived.ts';
+import { budgetStatus, totals } from '../data/totals.ts';
+import { addDays, daysBetween, parseDay, today } from '../lib/dates.ts';
+import { esc } from '../lib/dom.ts';
+import { money } from '../lib/money.ts';
+import { monthEnd, monthFrac, monthStart, startDay, thisMonth } from '../state/month.ts';
+import { currency, scope } from '../state/scope.ts';
+import { showTxRange, ui } from '../state/ui.ts';
+import { txEditor } from '../editors/transaction.ts';
+import type { Mood } from './avatar.ts';
+import { ava, penny } from './penny.ts';
+
+interface Item {
+  em: string;
+  text: string;
+  /** HTML: a link or button. */
+  cta: string;
+}
+
+const DISMISSED = 'briefDismissed';
+const budgetsLink = '<a href="#/budgets">See budgets</a>';
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+/** The briefing card, or '' when there's nothing to brief (no data, another month, dismissed today). */
+export function briefing() {
+  const m = thisMonth();
+  if (db.isEmpty() || ui.month !== m || localStorage.getItem(DISMISSED) === today()) return '';
+  const P = penny(), cur = currency(), from = monthStart(m), to = monthEnd(m), frac = monthFrac(m);
+  const left = daysBetween(today(), to) + 1, payday = startDay() > 1 ? 'payday' : 'the new month';
+  const items: Item[] = [];
+  let mood: Mood = 'hello';
+
+  // budgets
+  const rows = budgetStatus(m).filter(r => r.cur === cur);
+  const risky = rows.filter(r => r.p > Math.max(0.8, frac)).slice(0, 2);
+  for (const r of risky) {
+    mood = 'worried';
+    items.push(r.p > 1
+      ? { em: '⛔', text: `${r.c.name} is over budget by ${money(r.spent - r.b.amount, r.cur)}.`, cta: budgetsLink }
+      : { em: '⚠️', text: `${r.c.name} is at ${Math.round(r.p * 100)}% of budget, with ${plural(left, 'day')} to ${payday}.`, cta: budgetsLink });
+  }
+  if (!risky.length && rows.length) items.push({ em: '✅', text: `All ${rows.length} budget${rows.length === 1 ? ' is' : 's are'} on track.`, cta: budgetsLink });
+
+  // payday and pace
+  const T = totals(from, to, cur);
+  const when = parseDay(addDays(to, 1)).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' });
+  let pace = '';
+  if (T.inc > 0 && frac >= 0.15) {
+    const save = T.inc - Math.round(T.exp / frac);
+    pace = save >= 0 ? ` At this pace you'll save about ${money(save, cur, { noCents: true })}.` : ` At this pace you'll overspend by about ${money(-save, cur, { noCents: true })}.`;
+    if (save > 0 && !risky.length && frac > 0.5) mood = 'happy';
+  }
+  items.push({ em: '📅', text: `${startDay() > 1 ? 'Payday' : 'A new month starts'} ${left === 1 ? 'tomorrow' : `on ${when}`}.${pace}`, cta: '<a href="#/reports">See reports</a>' });
+
+  // yesterday
+  const y = addDays(today(), -1), sc = scope();
+  const ys = data().txs.filter(t => t.date === y && t.amount < 0 && !t.exclude_report && curOf(t) === cur && (!sc || t.account_id === sc));
+  const ysum = ys.reduce((s, t) => s - t.amount, 0);
+  items.push(ys.length
+    ? { em: '🧾', text: `You logged ${plural(ys.length, 'expense')} yesterday, ${money(ysum, cur)} in total. All filed.`, cta: `<button class="link" data-action="brief-yesterday" data-day="${y}">Review them</button>` }
+    : { em: '🧾', text: 'Nothing logged yesterday. Anything to add?', cta: '<button class="link" data-action="brief-add">Add one</button>' });
+
+  const h = new Date().getHours(), hello = h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
+  const date = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+  return `<section class="card brief" aria-label="${esc(P.name)}'s briefing">
+    <div class="brief-ava">${ava(mood, 64, 'var(--accent-soft)', P.name)}</div>
+    <div class="brief-body">
+      <div class="brief-head"><h2>${esc(hello)}, ${esc(P.callMe)}.</h2><span class="muted small">${esc(P.name)}'s briefing · ${esc(date)}</span><button class="link small brief-dismiss" data-action="brief-dismiss">Dismiss for today</button></div>
+      <div class="brief-items">${items.map(i => `<div class="brief-item"><div><span class="brief-em" aria-hidden="true">${i.em}</span>${esc(i.text)}</div><div class="small">${i.cta}</div></div>`).join('')}</div>
+    </div></section>`;
+}
+
+onClick('brief-dismiss', () => { localStorage.setItem(DISMISSED, today()); render(); });
+onClick('brief-add', () => txEditor());
+onClick('brief-yesterday', el => showTxRange(el.dataset.day!, el.dataset.day!, { type: 'expense' }));

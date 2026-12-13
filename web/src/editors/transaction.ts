@@ -1,0 +1,197 @@
+// Add or edit a transaction. For a new expense Penny shows what it leaves in its budget, and confirms
+// what she filed when it's saved.
+import { onClick } from '../app/actions.ts';
+import { calcInput } from '../components/calc-input.ts';
+import { icon } from '../components/fragments.ts';
+import { closeBtn, fields, openSheet } from '../components/sheet.ts';
+import { toast } from '../components/toast.ts';
+import * as db from '../data/db.ts';
+import { data, inAcc } from '../data/derived.ts';
+import { budgetFor, spentFor } from '../data/totals.ts';
+import { parseAmount } from '../lib/calc.ts';
+import { daysBetween, monthLabel, today } from '../lib/dates.ts';
+import { $, $$, $maybe, esc } from '../lib/dom.ts';
+import { money } from '../lib/money.ts';
+import type { Mood } from '../penny/avatar.ts';
+import { ava, penny } from '../penny/penny.ts';
+import { monthEnd, monthOf, thisMonth } from '../state/month.ts';
+import { scope } from '../state/scope.ts';
+import { strip, type CategoryType, type RowData } from '../types.ts';
+
+interface TxForm {
+  amount: HTMLInputElement;
+  date: HTMLInputElement;
+  account: HTMLSelectElement;
+  note: HTMLInputElement;
+  excl: HTMLInputElement;
+}
+
+const LAST_ACCOUNT = 'lastAccount';
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+/** What's left in the budget covering a category after spending `amount` (minor units), or null when no budget covers it. */
+function budgetLeft(catId: string, date: string, amount: number, exceptId = '') {
+  const b = budgetFor(catId);
+  if (!b) return null;
+  const m = monthOf(date);
+  return { m, name: data().cat.get(b.category_id)?.name || '', rest: b.amount - spentFor(b, m, exceptId) - amount };
+}
+
+export function txEditor(id?: string) {
+  const { accounts, acc } = data();
+  const t = id ? db.get('transactions', id) : null;
+  if (id && !t) return;
+  let type: CategoryType = t ? (t.amount > 0 ? 'income' : 'expense') : 'expense';
+  let catId = t?.category_id || '';
+  const last = localStorage.getItem(LAST_ACCOUNT) || '';
+  const defAcc = t?.account_id || scope() || (acc.has(last) ? last : accounts.find(a => !a.archived)?.id) || '';
+  let accId = defAcc;
+
+  // Groups with their sub-categories underneath, as on Categories & Accounts.
+  // A search matches a group by its own or its children's names, and a child by its own or its group's.
+  const chips = () => {
+    const { tree, kids, cat } = data();
+    return tree.filter(({ c }) => c.id === catId || (c.type === type && inAcc(c, accId))).map(({ c, depth }) => {
+      const q = depth ? [c.name, cat.get(c.parent_id || '')?.name] : [c.name, ...(kids.get(c.id) || []).map(k => k.name)];
+      return `<button type="button" class="pick ${depth ? 'kid' : ''} ${c.id === catId ? 'on' : ''}" role="radio" aria-checked="${c.id === catId}" data-cat="${esc(c.id)}" data-q="${esc(q.join(' ').toLowerCase())}">${depth ? '<span class="tree-line" aria-hidden="true">↳</span>' : ''}${icon(c)}<span class="name">${esc(c.name)}</span>${!depth && kids.has(c.id) ? `<span class="badge">${kids.get(c.id)!.length} sub</span>` : ''}</button>`;
+    }).join('') || '<span class="muted small">This account has no categories of this type yet. Add them in Categories &amp; Accounts.</span>';
+  };
+  // The field shows the chosen category (and its group); tapping it opens the picker.
+  const chosen = () => {
+    const { cat, groupOf } = data(), c = cat.get(catId);
+    if (!c) return '<span class="dd-text muted">Pick a category</span>';
+    const g = cat.get(groupOf(c.id));
+    return `${icon(c)}<span class="dd-text">${esc(c.name)}${g && g.id !== c.id ? ` <span class="muted small">· ${esc(g.name)}</span>` : ''}</span>`;
+  };
+  const CHEV = '<svg class="dd-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+
+  openSheet(`
+    <div class="sheet-head">${ava('noted', 34)}<h3>${t ? 'Edit transaction' : 'New transaction'}</h3>${closeBtn}</div>
+    ${t ? '' : `<p class="muted small sheet-sub">${esc(penny().name)} files it and tells you what's left in the budget.</p>`}
+    <div class="seg" id="tx-type">${(['expense', 'income'] as const).map(k => `<button type="button" data-type="${k}" class="t-${k.slice(0, 3)} ${type === k ? 'on' : ''}">${k === 'expense' ? '📤 Expense' : '📥 Income'}</button>`).join('')}</div>
+    <div class="amount-wrap"><span class="cur" id="tx-cur">${esc(acc.get(defAcc)?.currency || 'THB')}</span>
+      <input class="amount-input num t-${type.slice(0, 3)}" name="amount" inputmode="decimal" autocomplete="off" placeholder="0.00" aria-label="Amount" value="${t ? (Math.abs(t.amount) / 100).toFixed(2).replace(/\.00$/, '') : ''}"></div>
+    <div class="field"><span id="cat-label">Category</span><button type="button" class="input dd-btn cat-btn" id="cat-btn" aria-haspopup="dialog" aria-labelledby="cat-label cat-btn">${chosen()}${CHEV}</button></div>
+    <dialog class="sheet cat-sheet" id="cat-pop" aria-label="Pick a category">
+      <div class="sheet-head"><h3>Category</h3><button type="button" class="btn icon" id="cat-close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+      <input class="input" id="cat-search" type="search" placeholder="Search categories" aria-label="Search categories" autocomplete="off">
+      <div class="picklist" id="chips" role="radiogroup" aria-label="Category">${chips()}</div>
+    </dialog>
+    <div class="two"><label class="field">Date<input class="input" type="date" name="date" value="${esc(t?.date || today())}" required></label>
+      <label class="field">Account<select class="input" name="account">${accounts.filter(a => !a.archived || a.id === defAcc).map(a => `<option value="${esc(a.id)}" ${a.id === defAcc ? 'selected' : ''}>${esc(a.name)} (${esc(a.currency)})</option>`).join('')}</select></label></div>
+    <label class="field">Note<input class="input" name="note" value="${esc(t?.note || '')}" placeholder="Optional"></label>
+    <label class="check small"><input type="checkbox" name="excl" ${t?.exclude_report ? 'checked' : ''}> Exclude from reports</label>
+    <div class="penny-note" id="tx-hint" aria-live="polite" hidden></div>
+    <div class="actions">${t ? '<button class="btn danger left" value="delete" formnovalidate>Delete</button>' : ''}<button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="save">Save</button></div>`,
+
+    async (form, action) => {
+      const f = fields<TxForm>(form);
+      if (action === 'delete' && t) {
+        await db.remove('transactions', t.id);
+        toast('Transaction deleted', { label: 'Undo', run: () => db.put('transactions', t.id, strip(t)) });
+        return;
+      }
+      const amt = parseAmount(f.amount.value);
+      if (!(amt > 0)) { toast('Enter an amount'); f.amount.focus(); return false; }
+      if (!catId) { toast('Pick a category'); return false; }
+      if (!inAcc(data().cat.get(catId) || {}, f.account.value)) { toast('That category belongs to another account; pick one of this account’s'); return false; }
+      if (!f.account.value) { toast('Create an account first (Categories & Accounts)'); return false; }
+      const rec: RowData<'transactions'> = {
+        date: f.date.value || today(),
+        amount: Math.round(amt * 100) * (type === 'income' ? 1 : -1),
+        account_id: f.account.value,
+        category_id: catId,
+        note: f.note.value.trim(),
+        exclude_report: f.excl.checked,
+        created_at: t?.created_at || Date.now(),
+      };
+      localStorage.setItem(LAST_ACCOUNT, rec.account_id);
+      const newId = t?.id || db.uid();
+      await db.put('transactions', newId, rec);
+      if (t) { toast('Saved'); return; }
+
+      // Penny confirms what she filed, and what's left in its budget
+      const { cat, groupOf } = data(), c = cat.get(catId)!, g = cat.get(groupOf(catId)), cur = data().acc.get(rec.account_id)?.currency || 'THB';
+      let msg = `Noted: ${money(Math.abs(rec.amount), cur)} ${c.name}${g && g.id !== c.id ? `, filed under ${g.name}` : ''}.`;
+      let mood: Mood = 'noted';
+      const left = rec.amount < 0 && !rec.exclude_report ? budgetLeft(catId, rec.date, 0) : null;
+      if (left) {
+        if (left.rest >= 0) msg += ` ${money(left.rest, cur)} left for ${left.name}${left.m === thisMonth() ? ' this month' : ` in ${monthLabel(left.m)}`}.`;
+        else { msg += ` ${left.name} is now ${money(-left.rest, cur)} over budget.`; mood = 'worried'; }
+      }
+      toast(msg, { label: 'Undo', run: () => db.remove('transactions', newId) }, mood);
+    },
+
+    form => {
+      const f = fields<TxForm>(form);
+      const chipsEl = $('#chips', form), search = $<HTMLInputElement>('#cat-search', form), hintEl = $('#tx-hint', form);
+      const catBtn = $<HTMLButtonElement>('#cat-btn', form), pop = $<HTMLDialogElement>('#cat-pop', form);
+      const showChosen = () => { catBtn.innerHTML = chosen() + CHEV; };
+      const openPicker = () => {
+        search.value = '';
+        filter();
+        pop.showModal();
+        $maybe('.pick.on', chipsEl)?.scrollIntoView({ block: 'center' });
+        if (!matchMedia('(pointer: coarse)').matches) search.focus(); // no keyboard popping up on phones
+      };
+      catBtn.addEventListener('click', openPicker);
+      $('#cat-close', form).addEventListener('click', () => pop.close());
+      pop.addEventListener('click', e => { if (e.target === pop) pop.close(); }); // tap outside the panel
+      pop.addEventListener('close', () => catBtn.focus());
+      search.addEventListener('keydown', e => {
+        if (e.key !== 'Enter') return;
+        e.preventDefault(); // pick the only (or first) match instead of submitting the form
+        $$('.pick', chipsEl).find(p => !p.hidden)?.click();
+      });
+      const filter = () => { const q = search.value.toLowerCase(); $$('.pick', chipsEl).forEach(c => { c.hidden = !!q && !c.dataset.q!.includes(q); }); };
+      // live line: what this expense leaves in its budget
+      const hint = () => {
+        const amt = parseAmount(f.amount.value);
+        const left = type === 'expense' && catId && !f.excl.checked && amt > 0 ? budgetLeft(catId, f.date.value || today(), Math.round(amt * 100), t?.id) : null;
+        if (!left) { hintEl.hidden = true; return; }
+        const cur = data().acc.get(accId)?.currency || 'THB', now = left.m === thisMonth();
+        hintEl.textContent = left.rest >= 0
+          ? `After this, ${left.name} has ${money(left.rest, cur)} left${now ? ` for the next ${plural(daysBetween(today(), monthEnd(left.m)) + 1, 'day')}` : ` in ${monthLabel(left.m)}`}.`
+          : `This puts ${left.name} ${money(-left.rest, cur)} over budget${now ? ' this month' : ''}.`;
+        hintEl.classList.toggle('over', left.rest < 0);
+        hintEl.hidden = false;
+      };
+      const refresh = () => { chipsEl.innerHTML = chips(); filter(); showChosen(); hint(); };
+
+      $('#tx-type', form).addEventListener('click', e => {
+        const b = (e.target as Element).closest<HTMLButtonElement>('button');
+        if (!b) return;
+        type = b.dataset.type as CategoryType;
+        $$('#tx-type button', form).forEach(x => x.classList.toggle('on', x === b));
+        f.amount.className = 'amount-input num t-' + type.slice(0, 3);
+        if (data().cat.get(catId)?.type !== type) catId = '';
+        refresh();
+      });
+      chipsEl.addEventListener('click', e => {
+        const b = (e.target as Element).closest<HTMLElement>('.pick');
+        if (!b) return;
+        catId = b.dataset.cat!;
+        $$('.pick', chipsEl).forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-checked', String(x === b)); });
+        showChosen();
+        hint();
+        pop.close();
+      });
+      calcInput(f.amount);
+      search.addEventListener('input', filter);
+      f.amount.addEventListener('input', hint);
+      f.date.addEventListener('change', hint);
+      f.excl.addEventListener('change', hint);
+      f.account.addEventListener('change', () => {
+        accId = f.account.value;
+        $('#tx-cur', form).textContent = data().acc.get(accId)?.currency || '';
+        // switch to the new account's category with the same name, if it has one
+        const cur = data().cat.get(catId);
+        if (cur && !inAcc(cur, accId)) catId = data().categories.find(c => inAcc(c, accId) && c.type === cur.type && c.name.toLowerCase() === cur.name.toLowerCase())?.id || '';
+        refresh();
+      });
+      hint();
+      if (!t && (matchMedia('(min-width: 900px)').matches || matchMedia('(pointer: coarse)').matches)) f.amount.focus();
+    });
+}
+
+onClick('edit-tx', el => txEditor(el.dataset.id));

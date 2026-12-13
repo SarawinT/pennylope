@@ -1,0 +1,7 @@
+{
+  // Tests run in Node (node --test, which strips the types itself).
+  "extends": "../tsconfig.json",
+  "compilerOptions": { "types": ["node"] },
+  "include": [".", "../src"],
+  "exclude": ["../src/sw"]
+}

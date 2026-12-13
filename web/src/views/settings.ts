@@ -1,0 +1,172 @@
+// Settings: Penny, sync, month start, logs, appearance, import/export, pairing a phone, AI access.
+import { onChange, onClick } from '../app/actions.ts';
+import { renderLogs } from '../app/logs.ts';
+import { defineView, render } from '../app/router.ts';
+import { phoneSync, syncText } from '../components/sync-indicator.ts';
+import { errMsg, toast } from '../components/toast.ts';
+import * as db from '../data/db.ts';
+import { monthLabel, shortDate, today } from '../lib/dates.ts';
+import { $, $maybe, esc, isLocal } from '../lib/dom.ts';
+import { pennyCard } from '../penny/customizer.ts';
+import { monthEnd, monthStart, startDay, thisMonth } from '../state/month.ts';
+import { ui } from '../state/ui.ts';
+import { VERSION } from '../version.ts';
+
+type Theme = 'system' | 'light' | 'dark';
+const THEMES: [Theme, string][] = [['system', 'System'], ['light', 'Light'], ['dark', 'Dark']];
+
+/** Where the pennylope binary is, for the MCP setup commands (asked from the PC). */
+let binPath = '/path/to/pennylope';
+export async function loadBinPath() {
+  if (!isLocal()) return;
+  try {
+    const i: { bin?: string } = await (await db.api('/api/info')).json();
+    if (i.bin) binPath = i.bin;
+  } catch { /* the PC isn't answering */ }
+}
+
+async function showPcVersion(root: HTMLElement) {
+  const el = $maybe('#pc-version', root);
+  try {
+    const v: string = (await (await db.api('/api/info')).json()).version;
+    if (!el?.isConnected) return;
+    el.textContent = v ? `v${v}` : 'unknown';
+    if (v && v !== VERSION) $('#version-note', root).hidden = false;
+  } catch { if (el) el.textContent = "can't reach the PC"; }
+}
+
+function monthCard() {
+  const m = thisMonth();
+  return `<div class="card"><h2><span class="h-em">📆</span>Month</h2>
+    <label class="field">Months start on day<select class="input" data-action="month-start" style="max-width:120px">${Array.from({ length: 28 }, (_, i) => `<option value="${i + 1}" ${startDay() === i + 1 ? 'selected' : ''}>${i + 1}</option>`).join('')}</select></label>
+    <p class="muted small" style="margin:6px 0 0">${startDay() === 1 ? 'Calendar months.' : `This month (${esc(monthLabel(m))}) runs ${esc(shortDate(monthStart(m)))} – ${esc(shortDate(monthEnd(m)))}. Budgets, the dashboard and “this month” reports follow it.`}</p>
+  </div>`;
+}
+
+function pairRemote() {
+  return `<p>${db.token() ? 'This device is paired with your PC.' : 'Not paired yet. On the PC open Settings → Pair a phone and scan the QR code, or paste the token below.'}</p>
+    <div class="toolbar" style="margin:0"><input class="input" id="tok" placeholder="Access token" style="flex:1" value=""><button class="btn" data-action="save-token">Save token</button></div>`;
+}
+
+interface PairLink { url: string; qr: string; ca_url: string; ca_qr: string }
+async function showPairing(root: HTMLElement) {
+  try {
+    const p: { links: PairLink[] } = await (await db.api('/api/pair')).json();
+    const card = $maybe('#pair-card', root);
+    if (!card) return;
+    const l = p.links[0];
+    card.innerHTML = `<h2><span class="h-em">📱</span>Pair a phone</h2>${!l ? '<p>No Wi-Fi/LAN address found on this PC.</p>' : `
+      <ol class="steps">
+        <li>Connect the phone to the same Wi-Fi as this PC.</li>
+        <li><b>Trust your PC (once):</b> scan the first QR and open it in Chrome. It walks you through installing the certificate and turns green when the phone trusts the PC. Without this, Chrome says “This app cannot be installed”.</li>
+        <li><b>Pair &amp; install:</b> scan the second QR, open it in Chrome, then <i>⋮ → Install app</i>.</li>
+        <li>In Chrome's menu choose <i>Add to Home screen → Install</i>. It works offline and syncs when you are home.</li>
+      </ol>
+      <div class="qr"><figure><img alt="QR code for the certificate download" src="${l.ca_qr}">1 · Trust (setup)<br><span class="small">${esc(l.ca_url)}</span></figure>
+      <figure><img alt="QR code to pair the phone" src="${l.qr}">2 · Open &amp; pair<br><span class="small">${esc(l.url.replace(/#.*/, ''))}</span></figure></div>
+      ${p.links.length > 1 ? `<p class="muted small">Other addresses of this PC: ${p.links.slice(1).map(x => esc(x.url.replace(/#.*/, ''))).join(', ')}</p>` : ''}
+      <p class="muted small">The QR contains your access token. Anyone with it on your Wi-Fi can read your data, so don't share it.</p>`}`;
+  } catch { /* not local after all */ }
+}
+
+defineView('settings', {
+  noFab: true,
+  html() {
+    const s = db.sync, theme = localStorage.getItem('theme') || 'system';
+    return `<div class="page-head"><h1>Settings</h1>${phoneSync()}</div>
+    <div class="grid cols-2">
+      ${pennyCard()}
+      <div class="card"><h2><span class="h-em">🔄</span>Sync</h2>
+        <div class="rows">
+          <div class="row"><span class="grow">Status</span><span id="sync-status">${esc(syncText())}</span></div>
+          <div class="row"><span class="grow">Last sync</span><span>${s.lastSync ? new Date(s.lastSync).toLocaleString() : 'never'}</span></div>
+          <div class="row"><span class="grow">Unsynced changes</span><span>${s.pending}</span></div>
+          <div class="row"><span class="grow">This device</span><span class="muted small">${esc(db.deviceId())}</span></div>
+          <div class="row"><span class="grow">App version</span><span>v${esc(VERSION)}</span></div>
+          <div class="row"><span class="grow">PC version</span><span id="pc-version" class="muted">…</span></div>
+        </div>
+        <p id="version-note" class="muted small" hidden>The PC has a newer version. Close and reopen the app to update.</p>
+        <div class="actions" style="margin-top:10px"><button class="btn danger left" data-action="reset-local">Reload from PC</button><button class="btn primary" data-action="sync-now">Sync now</button></div>
+        <a href="#/manage" class="btn" style="margin-top:12px;width:100%;text-decoration:none">Categories &amp; Accounts</a>
+      </div>
+      ${monthCard()}
+      <div class="card span-2"><h2><span class="h-em">🪵</span>Logs<span class="spacer"></span>${ui.logs ? '<button class="btn" data-action="logs-refresh">Refresh</button><button class="btn" data-action="logs-copy">Copy</button>' : ''}<button class="btn" data-action="logs-toggle">${ui.logs ? 'Hide' : 'Show logs'}</button></h2>
+        ${ui.logs ? `<div id="logs"><h3 class="log-h">PC server <span class="muted small">(sync uploads, tool errors, app errors from every device)</span></h3><pre class="log" id="log-server">Loading…</pre>
+        <h3 class="log-h">This device <span class="muted small">(including sync failures that couldn't reach the PC)</span></h3><pre class="log" id="log-device"></pre></div>` : '<p class="muted small" style="margin:0">See what the PC server and this device did, e.g. whether an edit reached the PC.</p>'}
+      </div>
+      <div class="card"><h2><span class="h-em">🎨</span>Appearance</h2>
+        <div class="seg">${THEMES.map(([k, l]) => `<button data-action="theme" data-theme="${k}" class="t-acc ${theme === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+        <h2 style="margin-top:20px"><span class="h-em">📁</span>Data</h2>
+        <div class="toolbar" style="margin:0"><label class="btn">Import Money Lover CSV<input type="file" accept=".csv,text/csv" data-action="import" hidden></label><button class="btn" data-action="export">Export CSV</button></div>
+        <p class="muted small">Import is safe to repeat: rows already imported are skipped.</p>
+      </div>
+      <div class="card span-2" id="pair-card"><h2><span class="h-em">📱</span>${isLocal() ? 'Pair a phone' : 'Pairing'}</h2>${isLocal() ? '<div class="muted">Loading…</div>' : pairRemote()}</div>
+      ${isLocal() ? `<div class="card span-2"><h2><span class="h-em">🤖</span>AI access (Claude)</h2>
+        <p>Claude can read and edit your finances through the built-in MCP server. In a terminal on this PC:</p>
+        <pre class="code">claude mcp add pennylope -- ${esc(binPath)} mcp</pre>
+        <p>Or connect over HTTP while the app is running:</p>
+        <pre class="code">claude mcp add --transport http pennylope ${esc(location.origin)}/mcp</pre>
+        <p class="muted small">Claude Desktop: add <code>{"mcpServers":{"pennylope":{"command":"${esc(binPath)}","args":["mcp"]}}}</code> to its config. Scripts can call the same tools at <code>POST /api/tools/&lt;name&gt;</code>.</p>
+      </div>` : ''}
+    </div>`;
+  },
+  async mount(root) {
+    if (ui.logs) renderLogs();
+    showPcVersion(root);
+    if (isLocal()) await showPairing(root);
+  },
+});
+
+onClick('sync-now', () => db.syncNow());
+onClick('reset-local', async () => {
+  const lost = db.sync.pending ? `\n\n${db.sync.pending} unsynced change(s) on this device will be lost.` : '';
+  if (confirm(`Delete this device's local copy and download everything again from the PC?${lost}`)) await db.resetLocal();
+});
+onChange('month-start', async el => {
+  await db.put('settings', 'month_start_day', { value: String(+el.value) });
+  ui.month = ui.budgetMonth = thisMonth();
+  render();
+});
+
+onClick('logs-toggle', () => { ui.logs = !ui.logs; render(); if (ui.logs) renderLogs(); });
+onClick('logs-refresh', () => renderLogs());
+onClick('logs-copy', () => {
+  const text = `PC server\n${$maybe('#log-server')?.textContent || ''}\n\nThis device\n${$maybe('#log-device')?.textContent || ''}`;
+  navigator.clipboard?.writeText(text).then(() => toast('Logs copied'), () => toast('Copy failed'));
+});
+
+onClick('theme', el => {
+  const t = el.dataset.theme as Theme;
+  if (t === 'system') { localStorage.removeItem('theme'); delete document.documentElement.dataset.theme; }
+  else { localStorage.setItem('theme', t); document.documentElement.dataset.theme = t; }
+  render();
+});
+
+onClick('save-token', () => {
+  const v = $<HTMLInputElement>('#tok').value.trim();
+  if (!v) return;
+  db.setToken(v);
+  db.paired();
+  toast('Token saved');
+  render();
+});
+
+onChange<HTMLInputElement>('import', async el => {
+  const file = el.files?.[0];
+  if (!file) return;
+  try {
+    toast('Importing…');
+    const res: { added: number; skipped: number } = await (await db.api('/api/import', { method: 'POST', body: file })).json();
+    toast(`Imported ${res.added} transactions (${res.skipped} already present)`);
+    await db.syncNow();
+  } catch (err) { toast('Import failed: ' + errMsg(err)); }
+  el.value = '';
+});
+onClick('export', async () => {
+  try {
+    const blob = await (await db.api('/api/export.csv')).blob();
+    const u = URL.createObjectURL(blob), l = document.createElement('a');
+    l.href = u; l.download = `pennylope-${today()}.csv`; l.click();
+    setTimeout(() => URL.revokeObjectURL(u), 1000);
+  } catch (err) { toast('Export needs a connection to the PC: ' + errMsg(err)); }
+});
