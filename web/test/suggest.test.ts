@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { matchScore, normNote, suggest, type Past } from '../src/lib/suggest.ts';
+import { matchScore, nameMatches, normNote, suggest, type Past } from '../src/lib/suggest.ts';
 
 const p = (note: string, key: string, date = '2026-12-01'): Past => ({ note: normNote(note), key, date });
 
@@ -52,4 +52,14 @@ test('with no note, recently frequent categories', () => {
 
 test('nothing similar, nothing suggested', () => {
   assert.deepEqual(suggest([p('dad', 'gifts')], 'zzz', '2026-12-14'), []);
+});
+
+test('category names for notes with no history', () => {
+  const names = ['Meal', 'Books', 'Transportation', 'Café', 'Food & Beverage'];
+  assert.deepEqual(nameMatches('book', names), ['Books']);
+  assert.deepEqual(nameMatches('transport bts', names), ['Transportation']);
+  assert.deepEqual(nameMatches('lunch', names), ['Meal', 'Food & Beverage']);
+  assert.deepEqual(nameMatches('coffee', names), ['Café']);
+  assert.deepEqual(nameMatches('ข้าว', names), ['Meal', 'Food & Beverage']);
+  assert.deepEqual(nameMatches('zz', names), []);
 });

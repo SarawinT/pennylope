@@ -1,4 +1,5 @@
-// Penny's briefing on Overview: budgets at risk, payday and saving pace, and yesterday's spending.
+// Penny's briefing on Overview: budgets at risk, payday and saving pace, insights (spending above or below usual,
+// unusual expenses), goals, and yesterday's spending or a no-spend streak.
 import { onClick } from '../app/actions.ts';
 import { render } from '../app/router.ts';
 import * as db from '../data/db.ts';
@@ -13,6 +14,7 @@ import { currency, scope } from '../state/scope.ts';
 import { showTxRange, ui } from '../state/ui.ts';
 import { txEditor } from '../editors/transaction.ts';
 import type { Mood } from './avatar.ts';
+import { insights } from './insights.ts';
 import { ava, penny } from './penny.ts';
 
 interface Item {
@@ -57,6 +59,14 @@ export function briefing() {
   }
   items.push({ em: '📅', text: `${startDay() > 1 ? 'Payday' : 'A new month starts'} ${left === 1 ? 'tomorrow' : `on ${when}`}.${pace}`, cta: '<a href="#/reports">See reports</a>' });
 
+  // insights: what stands out compared with recent months
+  const ins = insights(m, cur);
+  for (const i of ins.items) {
+    items.push(i);
+    if (i.mood === 'worried' && mood !== 'happy') mood = 'worried';
+    if (i.mood === 'happy' && mood === 'hello') mood = 'happy';
+  }
+
   // goals: the one furthest behind this month, or a goal reached this month
   const goalsLink = '<a href="#/goals">See goals</a>';
   const gs = goalStatuses(scope()).filter(s => !s.reached || s.added > 0);
@@ -78,7 +88,9 @@ export function briefing() {
   const ysum = ys.reduce((s, t) => s - t.amount, 0);
   items.push(ys.length
     ? { em: '🧾', text: `You logged ${plural(ys.length, 'expense')} yesterday, ${money(ysum, cur)} in total. All filed.`, cta: `<button class="link" data-action="brief-yesterday" data-day="${y}">Review them</button>` }
-    : { em: '🧾', text: 'Nothing logged yesterday. Anything to add?', cta: '<button class="link" data-action="brief-add">Add one</button>' });
+    : ins.streak >= 2
+      ? { em: '🙌', text: `No spending for ${ins.streak} days in a row. Nice!`, cta: '<button class="link" data-action="brief-add">Forgot one? Add it</button>' }
+      : { em: '🧾', text: 'Nothing logged yesterday. Anything to add?', cta: '<button class="link" data-action="brief-add">Add one</button>' });
 
   const h = new Date().getHours(), hello = h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
   const date = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
