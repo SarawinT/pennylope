@@ -521,6 +521,11 @@ html:has(dialog[open]) { overflow: hidden; }
 .goal-empty { display: flex; gap: 16px; align-items: flex-start; }
 .goal-name { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 10px; }
 .goal-name .icon-field .input { text-align: center; font-size: 20px; padding: 4px; }
+/* category suggestions under the Category field, from past notes */
+.sugg { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: -8px; }
+.sugg .chip { padding: 3px 10px 3px 4px; font-size: 13.5px; }
+.sugg .chip .ico { width: 22px; height: 22px; border-radius: 7px; display: grid; place-items: center; font-size: 13px; }
+.sugg .chip.on .ico { background: color-mix(in srgb, var(--accent-ink) 18%, transparent) !important; }
 .icon-picks { display: flex; flex-wrap: wrap; gap: 6px; margin-top: -6px; }
 .icon-picks .chip { padding: 4px 8px; font-size: 18px; }
 .acc-row .grow { display: flex; flex-direction: column; min-width: 0; }

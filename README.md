@@ -40,6 +40,9 @@ and a built-in MCP server so Claude can answer questions about your money.
 - **Accounts in any currency** (THB, USD…) with live balances. Totals are kept per currency.
 - **Quick entry sheet** with a built-in calculator (`120+58`) and a calculator keypad on phones. Press <kbd>n</kbd>
   for a new transaction on desktop.
+- **Smart category suggestions.** Type a note and Penny picks the category you usually use for it (*"dad"* →
+  Gifts, *"gas"* → Transportation), with the next best ones a tap away. With no note yet, your most-used categories
+  of recent weeks are there instead. It learns from your own history, on the device, offline.
 - **Transfers between accounts.** Move money from the bank to cash, or THB into a USD broker account. Both
   balances change; income, expense and reports don't. Across currencies you enter what left and what arrived, and
   the sheet shows the rate.
