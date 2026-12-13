@@ -521,6 +521,18 @@ html:has(dialog[open]) { overflow: hidden; }
 .goal-empty { display: flex; gap: 16px; align-items: flex-start; }
 .goal-name { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 10px; }
 .goal-name .icon-field .input { text-align: center; font-size: 20px; padding: 4px; }
+/* quick-add line on the phone's Home */
+@media (min-width: 900px) { .phone-only { display: none !important; } }
+.quick { margin-bottom: 16px; padding: 12px; display: grid; gap: 8px; }
+.quick-row { display: flex; align-items: center; gap: 8px; }
+.quick-row .input { flex: 1; min-width: 0; }
+.quick-prev { display: grid; gap: 8px; }
+.quick-prev .sugg { margin-top: 0; }
+.qp-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.qp { background: var(--surface-2); border-radius: 999px; padding: 3px 10px; font-weight: 600; }
+.qp.t-exp { color: var(--series-2); }
+.qp.t-inc { color: var(--series-1); }
+.qp.warn { color: var(--text-2); font-weight: 500; }
 /* category suggestions under the Category field, from past notes */
 .sugg { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: -8px; }
 .sugg .chip { padding: 3px 10px 3px 4px; font-size: 13.5px; }

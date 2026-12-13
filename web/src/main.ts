@@ -9,6 +9,7 @@ import { renderSync } from './components/sync-indicator.ts';
 import { toast } from './components/toast.ts';
 import * as db from './data/db.ts';
 import { txEditor } from './editors/transaction.ts';
+import { focusQuick } from './components/quick-add.ts';
 import { $, isLocal, isTyping } from './lib/dom.ts';
 import { loadBinPath } from './views/settings.ts';
 import './views/dashboard.ts';
@@ -38,6 +39,13 @@ document.addEventListener('keydown', e => {
   await db.open();
   db.onChange(kind => { if (kind === 'sync') { renderSync(); noteSync(); } else softRender(); });
   render();
+  // home-screen shortcuts (long-press the app icon): #/?quick and #/transactions?new
+  const ask = location.hash.match(/\?(quick|new)$/)?.[1];
+  if (ask) {
+    history.replaceState(null, '', location.pathname + location.hash.replace(/\?(quick|new)$/, ''));
+    if (ask === 'new') txEditor();
+    else setTimeout(focusQuick, 100);
+  }
   db.startAutoSync();
   if (m) setTimeout(() => toast('Paired with your PC ✓'), 300);
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || isLocal())) navigator.serviceWorker.register('/sw.js').catch(() => {});

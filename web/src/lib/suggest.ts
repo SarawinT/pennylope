@@ -52,3 +52,33 @@ export function suggest(history: Past[], note: string, today: string, limit = 3)
   }
   return [...byKey.values()].sort((a, b) => b.score - a.score || b.uses - a.uses).slice(0, limit);
 }
+
+// Everyday words for common category names, for notes with no history yet ("lunch 120" with a Meal category).
+const WORDS: Record<string, string[]> = {
+  meal: ['breakfast', 'lunch', 'dinner', 'brunch', 'supper', 'ข้าว', 'อาหาร'],
+  'food & beverage': ['food', 'breakfast', 'lunch', 'dinner', 'snack', 'snacks', 'ข้าว', 'อาหาร', 'ขนม'],
+  café: ['coffee', 'latte', 'cafe', 'tea', 'กาแฟ', 'ชา'],
+  coffee: ['coffee', 'latte', 'cafe', 'กาแฟ'],
+  transportation: ['taxi', 'bts', 'mrt', 'bus', 'train', 'metro', 'fuel', 'petrol', 'gas', 'parking', 'toll', 'แท็กซี่', 'รถไฟฟ้า', 'น้ำมัน'],
+  groceries: ['grocery', 'supermarket', 'market', 'ตลาด'],
+  pharmacy: ['medicine', 'drug', 'drugs', 'ยา'],
+  salary: ['pay', 'paycheck', 'payday', 'เงินเดือน'],
+};
+
+/**
+ * Category names a note points at when its history has nothing: a typed word that starts a word of the name
+ * ("book" → Books, "transport" → Transportation), or an everyday word for it ("lunch" → Meal). Best first.
+ */
+export function nameMatches(note: string, names: string[]): string[] {
+  const q = normNote(note).split(' ').filter(w => w.length >= 3 || /[฀-๿]/.test(w));
+  if (!q.length) return [];
+  const scored: [string, number][] = [];
+  for (const name of names) {
+    const n = normNote(name), words = n.split(' ');
+    let score = 0;
+    if (q.some(w => words.some(x => x.startsWith(w)))) score = 2;
+    else if ((WORDS[name.toLowerCase()] || []).some(s => q.includes(s))) score = 1;
+    if (score) scored.push([name, score]);
+  }
+  return scored.sort((a, b) => b[1] - a[1]).map(([name]) => name);
+}

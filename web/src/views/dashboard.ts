@@ -10,6 +10,7 @@ import { addDays, addMonths, monthLabel, parseDay, shortDate } from '../lib/date
 import { $, esc, isLocal } from '../lib/dom.ts';
 import { money, short } from '../lib/money.ts';
 import { briefing } from '../penny/briefing.ts';
+import { mountQuick, quickAdd } from '../components/quick-add.ts';
 import { setAside } from '../data/goals.ts';
 import { goalRows } from './goals.ts';
 import { ava, penny } from '../penny/penny.ts';
@@ -43,6 +44,7 @@ defineView('', {
     const recent = txs.filter(t => t.date <= to && (!sc || t.account_id === sc)).slice(0, 6), goals = goalRows(3);
     return `${onboarding()}
     <div class="page-head"><h1>Overview</h1>${phoneSync()}${scopePicker()}${currencySelect()}${monthNav(m, 'month')}</div>
+    ${db.isEmpty() ? '' : quickAdd()}
     ${briefing()}
     <div class="grid cols-4" style="margin-bottom:16px">
       ${stat(sc ? 'Balance' : 'Total balance', money(bal, cur), sc ? esc(data().acc.get(sc)!.name) : `${accounts.filter(inScope).length} accounts`, '', '💰', 'hero')}
@@ -64,6 +66,7 @@ defineView('', {
     </div>`;
   },
   mount(root) {
+    mountQuick(root);
     // income and expense per day of the month chosen at the top (this month by default)
     const cur = currency(), days: string[] = [];
     for (let d = monthStart(ui.month), end = monthEnd(ui.month); d <= end; d = addDays(d, 1)) days.push(d);

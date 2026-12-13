@@ -51,7 +51,29 @@ export function toTx(type: CategoryType, p: TransferPreset) {
 }
 
 /** Values to start a new transaction with. */
-export interface TxPreset { type?: CategoryType; amount?: string; date?: string; account?: string; note?: string }
+export interface TxPreset { type?: CategoryType; amount?: string; date?: string; account?: string; note?: string; category?: string }
+
+/** The account a new transaction starts in: the one asked for, the account shown, the last one used, or the first. */
+export function defaultAccount(preferred = '') {
+  const { accounts, acc } = data(), last = localStorage.getItem(LAST_ACCOUNT) || '';
+  return (acc.has(preferred) ? preferred : '') || scope() || (acc.has(last) ? last : accounts.find(a => !a.archived)?.id) || '';
+}
+
+/** Save a new transaction, then Penny says what she filed and what's left in its budget (with Undo). */
+export async function fileTx(rec: RowData<'transactions'>) {
+  localStorage.setItem(LAST_ACCOUNT, rec.account_id);
+  const newId = db.uid();
+  await db.put('transactions', newId, rec);
+  const { cat, groupOf } = data(), c = cat.get(rec.category_id)!, g = cat.get(groupOf(rec.category_id)), cur = data().acc.get(rec.account_id)?.currency || 'THB';
+  let msg = `Noted: ${money(Math.abs(rec.amount), cur)} ${c.name}${g && g.id !== c.id ? `, filed under ${g.name}` : ''}.`;
+  let mood: Mood = 'noted';
+  const left = rec.amount < 0 && !rec.exclude_report ? budgetLeft(rec.category_id, rec.date, 0) : null;
+  if (left) {
+    if (left.rest >= 0) msg += ` ${money(left.rest, cur)} left for ${left.name}${left.m === thisMonth() ? ' this month' : ` in ${monthLabel(left.m)}`}.`;
+    else { msg += ` ${left.name} is now ${money(-left.rest, cur)} over budget.`; mood = 'worried'; }
+  }
+  toast(msg, { label: 'Undo', run: () => db.remove('transactions', newId) }, mood);
+}
 
 export function txEditor(id?: string, preset: TxPreset = {}) {
   const { accounts, acc } = data();
@@ -59,11 +81,10 @@ export function txEditor(id?: string, preset: TxPreset = {}) {
   if (id && !t) return;
   if (t?.transfer_id) { transferEditor(t.transfer_id, {}, toTx); return; }
   let type: CategoryType = t ? (t.amount > 0 ? 'income' : 'expense') : preset.type || 'expense';
-  let catId = t?.category_id || '';
-  let picked = !!t; // chosen by hand (or an existing entry): suggestions then never change it
+  let catId = t?.category_id || (preset.category && data().cat.get(preset.category)?.type === type ? preset.category : '');
+  let picked = !!t || !!catId; // chosen by hand (or an existing entry): suggestions then never change it
   let auto = false; // catId came from a suggestion, so it goes again if the note stops matching
-  const last = localStorage.getItem(LAST_ACCOUNT) || '';
-  const defAcc = t?.account_id || (acc.has(preset.account || '') ? preset.account! : '') || scope() || (acc.has(last) ? last : accounts.find(a => !a.archived)?.id) || '';
+  const defAcc = t?.account_id || defaultAccount(preset.account);
   let accId = defAcc;
 
   // Groups with their sub-categories underneath, as on Categories & Accounts.
@@ -125,21 +146,10 @@ export function txEditor(id?: string, preset: TxPreset = {}) {
         exclude_report: f.excl.checked,
         created_at: t?.created_at || Date.now(),
       };
+      if (!t) { await fileTx(rec); return; }
       localStorage.setItem(LAST_ACCOUNT, rec.account_id);
-      const newId = t?.id || db.uid();
-      await db.put('transactions', newId, rec);
-      if (t) { toast('Saved'); return; }
-
-      // Penny confirms what she filed, and what's left in its budget
-      const { cat, groupOf } = data(), c = cat.get(catId)!, g = cat.get(groupOf(catId)), cur = data().acc.get(rec.account_id)?.currency || 'THB';
-      let msg = `Noted: ${money(Math.abs(rec.amount), cur)} ${c.name}${g && g.id !== c.id ? `, filed under ${g.name}` : ''}.`;
-      let mood: Mood = 'noted';
-      const left = rec.amount < 0 && !rec.exclude_report ? budgetLeft(catId, rec.date, 0) : null;
-      if (left) {
-        if (left.rest >= 0) msg += ` ${money(left.rest, cur)} left for ${left.name}${left.m === thisMonth() ? ' this month' : ` in ${monthLabel(left.m)}`}.`;
-        else { msg += ` ${left.name} is now ${money(-left.rest, cur)} over budget.`; mood = 'worried'; }
-      }
-      toast(msg, { label: 'Undo', run: () => db.remove('transactions', newId) }, mood);
+      await db.put('transactions', t.id, rec);
+      toast('Saved');
     },
 
     form => {

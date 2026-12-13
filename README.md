@@ -43,6 +43,9 @@ and a built-in MCP server so Claude can answer questions about your money.
 - **Smart category suggestions.** Type a note and Penny picks the category you usually use for it (*"dad"* →
   Gifts, *"gas"* → Transportation), with the next best ones a tap away. With no note yet, your most-used categories
   of recent weeks are there instead. It learns from your own history, on the device, offline.
+- **Quick-add on the phone.** One line on Home: type *"lunch 120"*, *"grab 85 yesterday"*, *"+42000 salary"* or
+  *"ข้าว 50 เมื่อวาน"* and Penny reads the amount, date and account, picks the category, shows what she understood,
+  and files it on **Add** (with Undo). Long-press the app icon for a **Quick add** shortcut.
 - **Transfers between accounts.** Move money from the bank to cash, or THB into a USD broker account. Both
   balances change; income, expense and reports don't. Across currencies you enter what left and what arrived, and
   the sheet shows the rate.
@@ -68,6 +71,9 @@ and a built-in MCP server so Claude can answer questions about your money.
 ### 🤖 Penny & Claude
 - **Daily briefing** on Home: budgets at risk, payday and saving pace, the goal furthest behind, yesterday's
   expenses.
+- **Insights**: Penny compares this month with the same point in recent months and points out what stands out:
+  *"Shopping is 120% above usual"*, *"you've spent 35% less than usual so far"*, an expense several times bigger
+  than usual for its category, or *"no spending for 3 days in a row"*.
 - **Customizable Penny**: face, hair, glasses, outfit, accessory, her name and what she calls you. Synced to all
   devices.
 - **MCP server** for Claude: 23 tools to search, summarize, add and fix transactions, and manage budgets, goals and
