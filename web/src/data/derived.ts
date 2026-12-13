@@ -1,6 +1,6 @@
 // Lookups and groupings computed from the synced rows, memoized until the data changes.
 import * as db from './db.ts';
-import type { Account, Budget, Category, Transaction } from '../types.ts';
+import type { Account, Budget, Category, Goal, GoalEntry, Transaction } from '../types.ts';
 
 export interface TreeRow { c: Category; depth: 0 | 1 }
 
@@ -33,6 +33,12 @@ export interface Derived {
   rep: Map<string, Category>;
   /** Group key → keys of its sub-categories. */
   kidKeys: Map<string, Set<string>>;
+  /** Transfer id → its legs, money out first. */
+  legs: Map<string, Transaction[]>;
+  /** Goals in display order (archived last). */
+  goals: Goal[];
+  /** Goal id → its entries, newest first. */
+  goalEntries: Map<string, GoalEntry[]>;
 }
 
 let memoV = -1;
@@ -90,7 +96,17 @@ export function data(): Derived {
     for (const k of ks) if (ckey(k.id) !== g) kidKeys.get(g)!.add(ckey(k.id));
   }
 
-  memo = { accounts, categories, acc, cat, txs, usage, balance, currencies, budgets: db.all('budgets'), kids, groupOf, tree, ckey, gkey, rep, kidKeys };
+  const legs = new Map<string, Transaction[]>();
+  for (const t of txs) if (t.transfer_id) { if (!legs.has(t.transfer_id)) legs.set(t.transfer_id, []); legs.get(t.transfer_id)!.push(t); }
+  for (const l of legs.values()) l.sort((a, b) => a.amount - b.amount);
+  const goals = db.all('goals').slice().sort((a, b) => (+!!a.archived - +!!b.archived) || ((a.sort ?? 0) - (b.sort ?? 0)) || a.name.localeCompare(b.name));
+  const goalEntries = new Map<string, GoalEntry[]>();
+  for (const e of db.all('goal_entries').slice().sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0))) {
+    if (!goalEntries.has(e.goal_id)) goalEntries.set(e.goal_id, []);
+    goalEntries.get(e.goal_id)!.push(e);
+  }
+
+  memo = { accounts, categories, acc, cat, txs, usage, balance, currencies, budgets: db.all('budgets'), kids, groupOf, tree, ckey, gkey, rep, kidKeys, legs, goals, goalEntries };
   return memo;
 }
 
@@ -103,6 +119,9 @@ export const idsFor = (key: string, exact = false) =>
 
 /** Categories without an account (made by an old app version) show in every account. */
 export const inAcc = (c: { account_id?: string }, accountId: string) => !c.account_id || c.account_id === accountId;
+
+/** The other leg of a transfer (undefined for income and expense). */
+export const peerOf = (t: Transaction) => (t.transfer_id ? data().legs.get(t.transfer_id)?.find(l => l.id !== t.id) : undefined);
 
 /** The currency of a transaction's account. */
 export const curOf = (t: Transaction) => data().acc.get(t.account_id)?.currency || 'THB';

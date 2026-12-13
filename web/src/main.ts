@@ -26,7 +26,7 @@ $('#fab').addEventListener('click', () => txEditor());
 document.addEventListener('keydown', e => {
   const t = e.target as Element;
   // breakdown bars, donut slices and legend rows, and account rows act as buttons (a slice is SVG: no .click())
-  if ((e.key === 'Enter' || e.key === ' ') && t.matches?.('.cbar, .acc-row, .dl-row.link, .slice.link')) { e.preventDefault(); t.dispatchEvent(new MouseEvent('click', { bubbles: true })); }
+  if ((e.key === 'Enter' || e.key === ' ') && t.matches?.('.cbar, .acc-row, .dl-row.link, .slice.link, .goal-row, .goal-hist .row')) { e.preventDefault(); t.dispatchEvent(new MouseEvent('click', { bubbles: true })); }
   // n: new transaction
   if (e.key === 'n' && !e.ctrlKey && !e.metaKey && !isTyping() && !sheet().open) { e.preventDefault(); txEditor(); }
 });

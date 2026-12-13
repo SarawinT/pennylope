@@ -359,6 +359,9 @@ func (s *Server) exportCSV(w http.ResponseWriter, r *http.Request) {
 	cw := csv.NewWriter(w)
 	cw.Write([]string{"ID", "Date", "Amount", "Currency", "Account", "Category", "Note", "Exclude Report"})
 	for _, t := range txs {
+		if t.TransferID != "" {
+			t.Category = "Transfer"
+		}
 		cw.Write([]string{t.ID, t.Date, strconv.FormatFloat(float64(t.Amount)/100, 'f', 2, 64), t.Currency, t.Account, t.Category, t.Note, strconv.FormatBool(t.ExcludeReport)})
 	}
 	cw.Flush()

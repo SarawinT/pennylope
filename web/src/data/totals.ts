@@ -31,7 +31,7 @@ export function totals(from: string, to: string, cur: string, cats?: Set<string>
   };
   const sc = scope();
   for (const t of data().txs) {
-    if (t.date < from || t.date > to || t.exclude_report || curOf(t) !== cur || (sc && t.account_id !== sc) || (cats && !cats.has(t.category_id))) continue;
+    if (t.date < from || t.date > to || t.exclude_report || t.transfer_id || curOf(t) !== cur || (sc && t.account_id !== sc) || (cats && !cats.has(t.category_id))) continue;
     n++;
     if (t.amount > 0) inc += t.amount; else exp -= t.amount;
     add(byCat, ckey(t.category_id), t);
@@ -53,7 +53,7 @@ export interface BudgetStatus {
 export function spentFor(b: Budget, m: string, exceptId = '') {
   const ids = withKidsId(b.category_id), from = monthStart(m), to = monthEnd(m);
   let s = 0;
-  for (const t of data().txs) if (t.id !== exceptId && t.amount < 0 && !t.exclude_report && t.date >= from && t.date <= to && ids.has(t.category_id)) s -= t.amount;
+  for (const t of data().txs) if (t.id !== exceptId && t.amount < 0 && !t.exclude_report && !t.transfer_id && t.date >= from && t.date <= to && ids.has(t.category_id)) s -= t.amount;
   return s;
 }
 

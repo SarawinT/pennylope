@@ -32,11 +32,14 @@ export function accountEditor(id?: string) {
     async (form, action) => {
       const f = fields<AccountForm>(form);
       if (action === 'delete' && a) {
-        // its categories and their budgets go with it
+        // its categories and their budgets go with it, and its goals with their entries
         const cats = data().categories.filter(c => c.account_id === a.id), ids = new Set(cats.map(c => c.id));
+        const goals = data().goals.filter(g => g.account_id === a.id);
         await db.putMany([{ table: 'accounts', id: a.id, data: strip(a), deleted: true },
           ...cats.map((c): Change => ({ table: 'categories', id: c.id, data: strip(c), deleted: true })),
-          ...data().budgets.filter(b => ids.has(b.category_id)).map((b): Change => ({ table: 'budgets', id: b.id, data: strip(b), deleted: true }))]);
+          ...data().budgets.filter(b => ids.has(b.category_id)).map((b): Change => ({ table: 'budgets', id: b.id, data: strip(b), deleted: true })),
+          ...goals.map((g): Change => ({ table: 'goals', id: g.id, data: strip(g), deleted: true })),
+          ...goals.flatMap(g => data().goalEntries.get(g.id) || []).map((e): Change => ({ table: 'goal_entries', id: e.id, data: strip(e), deleted: true }))]);
         return;
       }
       const name = f.name.value.trim();

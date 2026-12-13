@@ -3,23 +3,27 @@ import { onChange, onClick, onInput } from '../app/actions.ts';
 import { defineView, render } from '../app/router.ts';
 import { keyOptions, monthNav, scopePicker, txGroups } from '../components/fragments.ts';
 import { phoneSync } from '../components/sync-indicator.ts';
-import { curOf, data, idsFor } from '../data/derived.ts';
+import { curOf, data, idsFor, peerOf } from '../data/derived.ts';
 import { $, esc } from '../lib/dom.ts';
 import { money } from '../lib/money.ts';
 import { txRange } from '../state/ranges.ts';
 import { currency, scope } from '../state/scope.ts';
 import { ui, type TxFilter, type TxMode } from '../state/ui.ts';
+import type { Transaction } from '../types.ts';
 
 function filteredTx() {
-  const f = ui.tx, [from, to] = txRange(), q = f.q.trim().toLowerCase(), { cat } = data(), sc = scope();
+  const f = ui.tx, [from, to] = txRange(), q = f.q.trim().toLowerCase(), { cat, acc } = data(), sc = scope();
   const cats = f.category ? idsFor(f.category, f.exactCat) : null;
+  // a transfer is found by "transfer" or the other account's name
+  const label = (t: Transaction) => t.transfer_id ? 'transfer ' + (acc.get(peerOf(t)?.account_id || '')?.name || '').toLowerCase() : (cat.get(t.category_id)?.name || '').toLowerCase();
   return data().txs.filter(t => {
     if (t.date < from || t.date > to) return false;
     if (sc && t.account_id !== sc) return false;
     if (cats && !cats.has(t.category_id)) return false;
-    if (f.type === 'income' && t.amount <= 0) return false;
-    if (f.type === 'expense' && t.amount >= 0) return false;
-    if (q && !((t.note || '').toLowerCase().includes(q) || (cat.get(t.category_id)?.name || '').toLowerCase().includes(q) || String(Math.abs(t.amount) / 100).includes(q))) return false;
+    if (f.type === 'income' && (t.amount <= 0 || t.transfer_id)) return false;
+    if (f.type === 'expense' && (t.amount >= 0 || t.transfer_id)) return false;
+    if (f.type === 'transfer' && !t.transfer_id) return false;
+    if (q && !((t.note || '').toLowerCase().includes(q) || label(t).includes(q) || String(Math.abs(t.amount) / 100).includes(q))) return false;
     return true;
   });
 }
@@ -28,7 +32,7 @@ defineView('transactions', {
   html() {
     const f = ui.tx, list = filteredTx(), cur = currency();
     let inc = 0, exp = 0;
-    for (const t of list) if (!t.exclude_report && curOf(t) === cur) { if (t.amount > 0) inc += t.amount; else exp -= t.amount; }
+    for (const t of list) if (!t.exclude_report && !t.transfer_id && curOf(t) === cur) { if (t.amount > 0) inc += t.amount; else exp -= t.amount; }
     const modes: [TxMode, string][] = [['month', 'Month'], ['all', 'All time']];
     return `<div class="page-head"><h1>Transactions</h1>${phoneSync()}${scopePicker()}
       <div class="seg" role="group" aria-label="Range">${modes.map(([k, l]) => `<button data-action="tx-mode" data-mode="${k}" class="t-acc ${f.mode === k ? 'on' : ''}">${l}</button>`).join('')}${f.mode === 'range' ? `<button class="on" data-action="tx-mode" data-mode="range">${esc(f.from)} → ${esc(f.to)}</button>` : ''}</div></div>
@@ -36,7 +40,7 @@ defineView('transactions', {
       ${f.mode === 'month' ? monthNav(ui.month, 'month') : ''}
       <input class="input" type="search" placeholder="Search note, category, amount" value="${esc(f.q)}" data-action="tx-q" aria-label="Search">
       <select class="input" data-action="tx-filter" data-key="category" aria-label="Category"><option value="">All categories</option>${keyOptions(f.category, scope())}</select>
-      <select class="input" data-action="tx-filter" data-key="type" aria-label="Type"><option value="">Income &amp; expense</option><option value="expense" ${f.type === 'expense' ? 'selected' : ''}>Expense</option><option value="income" ${f.type === 'income' ? 'selected' : ''}>Income</option></select>
+      <select class="input" data-action="tx-filter" data-key="type" aria-label="Type"><option value="">All types</option><option value="expense" ${f.type === 'expense' ? 'selected' : ''}>Expense</option><option value="income" ${f.type === 'income' ? 'selected' : ''}>Income</option><option value="transfer" ${f.type === 'transfer' ? 'selected' : ''}>Transfers</option></select>
     </div>
     <div class="summary-strip"><span class="muted">📥 Income <b class="inc">${money(inc, cur)}</b></span><span class="muted">📤 Expense <b class="exp">${money(exp, cur)}</b></span><span class="muted">📊 Net <b class="${inc - exp >= 0 ? 'inc' : 'exp'}">${money(inc - exp, cur, { sign: true })}</b></span><span class="muted">${list.length} transactions</span></div>
     <div id="tx-groups">${txGroups(list.slice(0, f.limit))}</div>

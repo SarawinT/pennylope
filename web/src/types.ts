@@ -33,6 +33,8 @@ export interface Transaction {
   note?: string;
   exclude_report?: boolean;
   created_at?: number;
+  /** Both legs of a transfer between accounts share this id; they have no category and stay out of reports. */
+  transfer_id?: string;
 }
 
 export interface Budget {
@@ -40,6 +42,33 @@ export interface Budget {
   category_id: string;
   /** Monthly limit, in the currency of the category's account. */
   amount: number;
+}
+
+/** saved: money set aside inside the account (goal entries); account: the account's whole balance is the progress. */
+export type GoalMode = 'saved' | 'account';
+
+/** A savings goal kept in one account; target is in that account's currency. */
+export interface Goal {
+  id: string;
+  name: string;
+  icon: string;
+  color: string;
+  account_id: string;
+  mode: GoalMode;
+  target: number;
+  /** "YYYY-MM-DD" or ''. */
+  deadline: string;
+  archived?: boolean;
+  sort?: number;
+}
+
+/** Money set aside for a goal (amount > 0) or taken back (< 0). Nothing moves between accounts. */
+export interface GoalEntry {
+  id: string;
+  goal_id: string;
+  date: string;
+  amount: number;
+  note: string;
 }
 
 /** A key/value setting, e.g. id "month_start_day" or "penny". */
@@ -54,6 +83,8 @@ export interface Tables {
   categories: Category;
   budgets: Budget;
   transactions: Transaction;
+  goals: Goal;
+  goal_entries: GoalEntry;
 }
 export type TableName = keyof Tables;
 /** What is stored for a row: everything but its id. */
