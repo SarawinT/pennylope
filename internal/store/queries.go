@@ -5,12 +5,19 @@ import (
 	"strings"
 )
 
+// Account types.
+const (
+	AccountSaving = "saving" // everyday money: income and expenses
+	AccountStock  = "stock"  // holds stocks
+)
+
 type Account struct {
 	ID       string `json:"id"`
 	Name     string `json:"name"`
 	Currency string `json:"currency"`
 	Archived bool   `json:"archived"`
 	Sort     int64  `json:"sort"`
+	Type     string `json:"type"`    // AccountSaving or AccountStock
 	Balance  int64  `json:"balance"` // minor units
 }
 
@@ -40,20 +47,31 @@ type Transaction struct {
 	ExcludeReport bool   `json:"exclude_report"`
 	CreatedAt     int64  `json:"-"`           // ms; 0 = keep the stored value (or now, for a new row)
 	TransferID    string `json:"transfer_id"` // both legs of a transfer share it; "" for income/expense
-	Account       string `json:"account"`
-	Category      string `json:"category"`
-	Currency      string `json:"currency"`
+	// A trade in a stock account: Quantity units of Symbol at Price each (major units).
+	Symbol   string  `json:"symbol"`
+	Quantity float64 `json:"quantity"`
+	Price    float64 `json:"price"`
+	// StockSet makes Data write the stock fields even when they are empty (to clear them);
+	// otherwise empty ones are left out, so the stored values stay.
+	StockSet bool   `json:"-"`
+	Account  string `json:"account"`
+	Category string `json:"category"`
+	Currency string `json:"currency"`
 }
 
 func (t Transaction) Data() map[string]any {
-	return map[string]any{
+	d := map[string]any{
 		"date": t.Date, "amount": t.Amount, "account_id": t.AccountID, "category_id": t.CategoryID,
 		"note": t.Note, "exclude_report": t.ExcludeReport, "created_at": t.CreatedAt, "transfer_id": t.TransferID,
 	}
+	if t.StockSet || t.Symbol != "" || t.Quantity != 0 || t.Price != 0 {
+		d["symbol"], d["quantity"], d["price"] = t.Symbol, t.Quantity, t.Price
+	}
+	return d
 }
 
 func (a Account) Data() map[string]any {
-	return map[string]any{"name": a.Name, "currency": a.Currency, "archived": a.Archived, "sort": a.Sort}
+	return map[string]any{"name": a.Name, "currency": a.Currency, "archived": a.Archived, "sort": a.Sort, "type": a.Type}
 }
 
 func (c Category) Data() map[string]any {
@@ -67,7 +85,7 @@ func (b Budget) Data() map[string]any {
 // Accounts lists live accounts with their balances.
 func (s *Store) Accounts() ([]Account, error) {
 	rows, err := s.db.Query(`
-SELECT a.id, a.name, a.currency, a.archived, a.sort,
+SELECT a.id, a.name, a.currency, a.archived, a.sort, a.type,
   COALESCE((SELECT SUM(t.amount) FROM transactions t WHERE t.account_id=a.id AND t.deleted=0),0)
 FROM accounts a WHERE a.deleted=0 ORDER BY a.sort, a.name`)
 	if err != nil {
@@ -77,7 +95,7 @@ FROM accounts a WHERE a.deleted=0 ORDER BY a.sort, a.name`)
 	var out []Account
 	for rows.Next() {
 		var a Account
-		if err := rows.Scan(&a.ID, &a.Name, &a.Currency, &a.Archived, &a.Sort, &a.Balance); err != nil {
+		if err := rows.Scan(&a.ID, &a.Name, &a.Currency, &a.Archived, &a.Sort, &a.Type, &a.Balance); err != nil {
 			return nil, err
 		}
 		out = append(out, a)
@@ -163,9 +181,9 @@ func (f TxFilter) where() (string, []any) {
 		}
 	}
 	if f.Query != "" {
-		w = append(w, "(t.note LIKE ? OR c.name LIKE ? OR p.name LIKE ?)")
+		w = append(w, "(t.note LIKE ? OR c.name LIKE ? OR p.name LIKE ? OR t.symbol LIKE ?)")
 		q := "%" + f.Query + "%"
-		args = append(args, q, q, q)
+		args = append(args, q, q, q, q)
 	}
 	switch f.Type {
 	case "income":
@@ -206,7 +224,7 @@ func (s *Store) Transactions(f TxFilter) ([]Transaction, int, error) {
 	if f.Limit <= 0 {
 		f.Limit = 50
 	}
-	rows, err := s.db.Query(`SELECT t.id, t.date, t.amount, t.account_id, t.category_id, t.note, t.exclude_report, t.transfer_id,
+	rows, err := s.db.Query(`SELECT t.id, t.date, t.amount, t.account_id, t.category_id, t.note, t.exclude_report, t.transfer_id, t.symbol, t.quantity, t.price,
   COALESCE(a.name,''), COALESCE(c.name,''), COALESCE(a.currency,'')`+txFrom+`WHERE `+where+
 		` ORDER BY t.date DESC, t.created_at DESC LIMIT ? OFFSET ?`, append(args, f.Limit, f.Offset)...)
 	if err != nil {
@@ -216,7 +234,7 @@ func (s *Store) Transactions(f TxFilter) ([]Transaction, int, error) {
 	var out []Transaction
 	for rows.Next() {
 		var t Transaction
-		if err := rows.Scan(&t.ID, &t.Date, &t.Amount, &t.AccountID, &t.CategoryID, &t.Note, &t.ExcludeReport, &t.TransferID, &t.Account, &t.Category, &t.Currency); err != nil {
+		if err := rows.Scan(&t.ID, &t.Date, &t.Amount, &t.AccountID, &t.CategoryID, &t.Note, &t.ExcludeReport, &t.TransferID, &t.Symbol, &t.Quantity, &t.Price, &t.Account, &t.Category, &t.Currency); err != nil {
 			return nil, 0, err
 		}
 		out = append(out, t)

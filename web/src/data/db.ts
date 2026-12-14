@@ -265,6 +265,11 @@ export function startAutoSync() {
     const t = token();
     es = new EventSource('/api/events' + (t ? '?token=' + encodeURIComponent(t) : ''));
     es.addEventListener('change', () => scheduleSync(150));
+    // the tray asks the desktop window (served on this computer's loopback address) to show a page
+    es.addEventListener('show', e => {
+      const route = (e as MessageEvent<string>).data;
+      if (['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname) && route.startsWith('#/')) location.hash = route;
+    });
   };
   connect();
   onChange(k => { if (k === 'paired') connect(); });

@@ -9,16 +9,17 @@ import * as db from '../data/db.ts';
 import { data, inAcc } from '../data/derived.ts';
 import { catSuggestions } from '../data/suggest.ts';
 import { budgetFor, spentFor } from '../data/totals.ts';
-import { parseAmount } from '../lib/calc.ts';
+import { parseAmount, parseDecimal } from '../lib/calc.ts';
 import { daysBetween, monthLabel, today } from '../lib/dates.ts';
 import { $, $$, $maybe, esc } from '../lib/dom.ts';
-import { money } from '../lib/money.ts';
+import { decimal, money } from '../lib/money.ts';
 import type { Mood } from '../penny/avatar.ts';
-import { ava, penny } from '../penny/penny.ts';
+import { penny, scene } from '../penny/penny.ts';
 import { monthEnd, monthOf, thisMonth } from '../state/month.ts';
 import { scope } from '../state/scope.ts';
 import { strip, type CategoryType, type RowData } from '../types.ts';
 import { transferEditor, typeSeg, type TransferPreset } from './transfer.ts';
+import { markNew } from '../app/motion.ts';
 
 interface TxForm {
   amount: HTMLInputElement;
@@ -26,10 +27,18 @@ interface TxForm {
   account: HTMLSelectElement;
   note: HTMLInputElement;
   excl: HTMLInputElement;
+  /** Stock accounts only. */
+  symbol: HTMLInputElement;
+  qty: HTMLInputElement;
+  price: HTMLInputElement;
 }
 
 const LAST_ACCOUNT = 'lastAccount';
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const isStock = (accountId: string) => data().acc.get(accountId)?.type === 'stock';
+const priceLabel = (type: CategoryType) => type === 'expense' ? 'Sell price' : 'Buy price';
+/** Shares bought for `amount` at `price` (6 decimals), or 0 when there's no price. */
+const sharesFor = (amount: number, price: number) => price > 0 && amount > 0 ? Math.round(amount / price * 1e6) / 1e6 : 0;
 
 /** What's left in the budget covering a category after spending `amount` (minor units), or null when no budget covers it. */
 function budgetLeft(catId: string, date: string, amount: number, exceptId = '') {
@@ -63,6 +72,7 @@ export function defaultAccount(preferred = '') {
 export async function fileTx(rec: RowData<'transactions'>) {
   localStorage.setItem(LAST_ACCOUNT, rec.account_id);
   const newId = db.uid();
+  markNew(newId);
   await db.put('transactions', newId, rec);
   const { cat, groupOf } = data(), c = cat.get(rec.category_id)!, g = cat.get(groupOf(rec.category_id)), cur = data().acc.get(rec.account_id)?.currency || 'THB';
   let msg = `Noted: ${money(Math.abs(rec.amount), cur)} ${c.name}${g && g.id !== c.id ? `, filed under ${g.name}` : ''}.`;
@@ -106,11 +116,16 @@ export function txEditor(id?: string, preset: TxPreset = {}) {
   const CHEV = '<svg class="dd-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
 
   openSheet(`
-    <div class="sheet-head">${ava('noted', 34)}<h3>${t ? 'Edit transaction' : 'New transaction'}</h3>${closeBtn}</div>
+    <div class="sheet-head">${scene('add', 48)}<h3>${t ? 'Edit transaction' : 'New transaction'}</h3>${closeBtn}</div>
     ${t ? '' : `<p class="muted small sheet-sub">${esc(penny().name)} files it and tells you what's left in the budget.</p>`}
     ${t ? `<div class="seg" id="tx-type">${(['expense', 'income'] as const).map(k => `<button type="button" data-type="${k}" class="t-${k.slice(0, 3)} ${type === k ? 'on' : ''}">${k === 'expense' ? '📤 Expense' : '📥 Income'}</button>`).join('')}</div>` : typeSeg(type)}
     <div class="amount-wrap"><span class="cur" id="tx-cur">${esc(acc.get(defAcc)?.currency || 'THB')}</span>
       <input class="amount-input num t-${type.slice(0, 3)}" name="amount" inputmode="decimal" autocomplete="off" placeholder="0.00" aria-label="Amount" value="${t ? (Math.abs(t.amount) / 100).toFixed(2).replace(/\.00$/, '') : esc(preset.amount || '')}"></div>
+    <div id="tx-stock" ${isStock(defAcc) ? '' : 'hidden'}>
+      <label class="field">Symbol<input class="input" name="symbol" value="${esc(t?.symbol || '')}" placeholder="e.g. NVDA" autocomplete="off" autocapitalize="characters" spellcheck="false" style="text-transform:uppercase"></label>
+      <div class="two"><label class="field">Shares<input class="input num" name="qty" inputmode="decimal" autocomplete="off" value="${t?.quantity || ''}" placeholder="0"></label>
+        <label class="field"><span id="tx-price-label">${priceLabel(type)}</span><input class="input num" name="price" inputmode="decimal" autocomplete="off" value="${t?.price || ''}" placeholder="0.00"></label></div>
+    </div>
     <label class="field">Note<input class="input" name="note" value="${esc(t?.note ?? preset.note ?? '')}" placeholder="What for? (optional)" autocomplete="off"></label>
     <div class="field"><span id="cat-label">Category</span><button type="button" class="input dd-btn cat-btn" id="cat-btn" aria-haspopup="dialog" aria-labelledby="cat-label cat-btn">${chosen()}${CHEV}</button></div>
     <div class="sugg" id="cat-sugg" hidden></div>
@@ -137,6 +152,15 @@ export function txEditor(id?: string, preset: TxPreset = {}) {
       if (!catId) { toast('Pick a category'); return false; }
       if (!inAcc(data().cat.get(catId) || {}, f.account.value)) { toast('That category belongs to another account; pick one of this account’s'); return false; }
       if (!f.account.value) { toast('Create an account first (Categories & Accounts)'); return false; }
+      // A stock account's trade fields; other accounts keep whatever the entry already had.
+      let stock: Pick<RowData<'transactions'>, 'symbol' | 'quantity' | 'price'> = t ? { symbol: t.symbol || '', quantity: t.quantity || 0, price: t.price || 0 } : {};
+      if (isStock(f.account.value)) {
+        const price = parseDecimal(f.price.value), qty = parseDecimal(f.qty.value);
+        if (Number.isNaN(price)) { toast('Price should be a number'); f.price.focus(); return false; }
+        if (Number.isNaN(qty)) { toast('Shares should be a number'); f.qty.focus(); return false; }
+        // a buy with a price but no share count: what the amount bought
+        stock = { symbol: f.symbol.value.trim().toUpperCase(), price, quantity: qty || (type === 'income' ? sharesFor(amt, price) : 0) };
+      }
       const rec: RowData<'transactions'> = {
         date: f.date.value || today(),
         amount: Math.round(amt * 100) * (type === 'income' ? 1 : -1),
@@ -145,6 +169,7 @@ export function txEditor(id?: string, preset: TxPreset = {}) {
         note: f.note.value.trim(),
         exclude_report: f.excl.checked,
         created_at: t?.created_at || Date.now(),
+        ...stock,
       };
       if (!t) { await fileTx(rec); return; }
       localStorage.setItem(LAST_ACCOUNT, rec.account_id);
@@ -211,7 +236,13 @@ export function txEditor(id?: string, preset: TxPreset = {}) {
         hintEl.classList.toggle('over', left.rest < 0);
         hintEl.hidden = false;
       };
-      const refresh = () => { chipsEl.innerHTML = chips(); filter(); showChosen(); hint(); suggest(); };
+      const refresh = () => { chipsEl.innerHTML = chips(); filter(); showChosen(); hint(); suggest(); stockHint(); };
+      // stock accounts: the price says buy or sell, and a buy shows the shares its amount gets
+      const stockHint = () => {
+        $('#tx-price-label', form).textContent = priceLabel(type);
+        const n = type === 'income' ? sharesFor(parseAmount(f.amount.value), parseDecimal(f.price.value)) : 0;
+        f.qty.placeholder = n ? `≈ ${decimal(n)}` : '0';
+      };
 
       $('#tx-type', form).addEventListener('click', e => {
         const b = (e.target as Element).closest<HTMLButtonElement>('button');
@@ -237,12 +268,14 @@ export function txEditor(id?: string, preset: TxPreset = {}) {
       });
       calcInput(f.amount);
       search.addEventListener('input', filter);
-      f.amount.addEventListener('input', hint);
+      f.amount.addEventListener('input', () => { hint(); stockHint(); });
+      f.price.addEventListener('input', stockHint);
       f.note.addEventListener('input', suggest);
       f.date.addEventListener('change', hint);
       f.excl.addEventListener('change', hint);
       f.account.addEventListener('change', () => {
         accId = f.account.value;
+        $('#tx-stock', form).hidden = !isStock(accId);
         $('#tx-cur', form).textContent = data().acc.get(accId)?.currency || '';
         // switch to the new account's category with the same name, if it has one
         const cur = data().cat.get(catId);
@@ -252,6 +285,7 @@ export function txEditor(id?: string, preset: TxPreset = {}) {
       });
       hint();
       suggest();
+      stockHint();
       if (!t && (matchMedia('(min-width: 900px)').matches || matchMedia('(pointer: coarse)').matches)) f.amount.focus();
     });
 }

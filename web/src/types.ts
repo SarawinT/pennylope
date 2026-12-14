@@ -1,12 +1,19 @@
 // The synced records, as the app sees them: a row's data plus its id.
 // Amounts are in minor units (satang, cents); dates are "YYYY-MM-DD".
 
+/** saving: everyday money (income and expenses); stock: holds stocks. */
+export type AccountType = 'saving' | 'stock';
+
+export const ACCOUNT_TYPES: readonly [AccountType, string][] = [['saving', 'Saving Account'], ['stock', 'Stock Account']];
+
 export interface Account {
   id: string;
   name: string;
   currency: string;
   archived?: boolean;
   sort?: number;
+  /** Missing on accounts made before types existed: those are saving accounts. */
+  type?: AccountType;
 }
 
 export type CategoryType = 'expense' | 'income';
@@ -35,6 +42,11 @@ export interface Transaction {
   created_at?: number;
   /** Both legs of a transfer between accounts share this id; they have no category and stay out of reports. */
   transfer_id?: string;
+  /** Stock accounts: a trade of `quantity` units of `symbol` at `price` each (major units of the account's
+   * currency). A positive amount is a buy, a negative one a sell. */
+  symbol?: string;
+  quantity?: number;
+  price?: number;
 }
 
 export interface Budget {

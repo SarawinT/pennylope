@@ -10,7 +10,7 @@ import { parseAmount } from '../lib/calc.ts';
 import { today } from '../lib/dates.ts';
 import { $, $maybe, esc } from '../lib/dom.ts';
 import { money } from '../lib/money.ts';
-import { ava } from '../penny/penny.ts';
+import { scene } from '../penny/penny.ts';
 import { scope } from '../state/scope.ts';
 import { strip, type Change, type Transaction } from '../types.ts';
 
@@ -51,7 +51,7 @@ export function transferEditor(transferId?: string, preset: TransferPreset = {},
   const cur = (id: string) => acc.get(id)?.currency || 'THB';
 
   openSheet(`
-    <div class="sheet-head">${ava('noted', 34)}<h3>${pair ? 'Edit transfer' : 'New transfer'}</h3>${closeBtn}</div>
+    <div class="sheet-head">${scene('transfer', 48)}<h3>${pair ? 'Edit transfer' : 'New transfer'}</h3>${closeBtn}</div>
     ${pair ? '' : typeSeg('transfer')}
     <div class="amount-wrap"><span class="cur" id="tf-cur">${esc(cur(fromId))}</span>
       <input class="amount-input num t-acc" name="amount" inputmode="decimal" autocomplete="off" placeholder="0.00" aria-label="Amount" value="${esc(out ? fmtAmount(out.amount) : preset.amount || '')}"></div>

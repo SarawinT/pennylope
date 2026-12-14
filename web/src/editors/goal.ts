@@ -10,7 +10,7 @@ import { parseAmount } from '../lib/calc.ts';
 import { addDays, today } from '../lib/dates.ts';
 import { $, $$, esc, safeColor } from '../lib/dom.ts';
 import { money } from '../lib/money.ts';
-import { ava } from '../penny/penny.ts';
+import { scene } from '../penny/penny.ts';
 import { monthStart, thisMonth } from '../state/month.ts';
 import { scope } from '../state/scope.ts';
 import { strip, type Change, type GoalMode } from '../types.ts';
@@ -43,7 +43,7 @@ export function goalEditor(id?: string) {
   const used = g ? (data().goalEntries.get(g.id) || []).length : 0;
   const cur = (accId: string) => acc.get(accId)?.currency || 'THB';
 
-  openSheet(`<div class="sheet-head">${ava('hello', 34)}<h3>${g ? 'Edit goal' : 'New goal'}</h3>${closeBtn}</div>
+  openSheet(`<div class="sheet-head">${scene('goal', 48)}<h3>${g ? 'Edit goal' : 'New goal'}</h3>${closeBtn}</div>
     <div class="goal-name"><label class="field icon-field">Icon<input class="input" name="icon" value="${esc(g?.icon || '🎯')}" maxlength="8" aria-label="Icon"></label>
       <label class="field">Name<input class="input" name="name" value="${esc(g?.name || '')}" placeholder="e.g. Japan trip" required></label></div>
     <div class="icon-picks" role="group" aria-label="Pick an icon">${ICONS.map(i => `<button type="button" class="chip" data-icon="${i}">${i}</button>`).join('')}</div>
@@ -124,7 +124,7 @@ export function entryEditor(goalId: string, sign: 1 | -1 = 1, entryId?: string) 
   if (!g || (entryId && !e)) return;
   let dir: 1 | -1 = e ? (e.amount < 0 ? -1 : 1) : sign;
   const st = goalStatus(g), cur = st.cur;
-  openSheet(`<div class="sheet-head">${ava('noted', 34)}<h3>${esc(g.icon)} ${esc(g.name)}</h3>${closeBtn}</div>
+  openSheet(`<div class="sheet-head">${scene('budgets', 48)}<h3>${esc(g.icon)} ${esc(g.name)}</h3>${closeBtn}</div>
     <p class="muted small sheet-sub">${money(st.progress, cur)} of ${money(g.target, cur)} set aside in ${esc(data().acc.get(g.account_id)?.name || '')}. Nothing moves between accounts.</p>
     <div class="seg" id="e-dir">${([[1, '🐷 Set aside', 'inc'], [-1, '↩️ Take out', 'exp']] as const).map(([d, l, c]) => `<button type="button" data-dir="${d}" class="t-${c} ${dir === d ? 'on' : ''}">${l}</button>`).join('')}</div>
     <div class="amount-wrap"><span class="cur">${esc(cur)}</span><input class="amount-input num t-${dir > 0 ? 'inc' : 'exp'}" name="amount" inputmode="decimal" autocomplete="off" placeholder="0.00" aria-label="Amount" value="${e ? Math.abs(e.amount) / 100 : ''}"></div>

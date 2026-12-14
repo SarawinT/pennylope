@@ -8,11 +8,13 @@ import { data } from '../data/derived.ts';
 import { parseAmount } from '../lib/calc.ts';
 import { today } from '../lib/dates.ts';
 import { esc } from '../lib/dom.ts';
-import { strip, type Change } from '../types.ts';
+import { ACCOUNT_TYPES, strip, type AccountType, type Change } from '../types.ts';
+import { scene } from '../penny/penny.ts';
 
 interface AccountForm {
   name: HTMLInputElement;
   currency: HTMLInputElement;
+  type: HTMLSelectElement;
   /** Editing only. */
   archived: HTMLInputElement;
   /** New accounts only. */
@@ -22,8 +24,9 @@ interface AccountForm {
 
 export function accountEditor(id?: string) {
   const a = id ? db.get('accounts', id) : null, used = !!a && data().txs.some(t => t.account_id === a.id);
-  openSheet(`<div class="sheet-head"><h3>${a ? 'Edit account' : 'New account'}</h3>${closeBtn}</div>
+  openSheet(`<div class="sheet-head">${scene('account', 48)}<h3>${a ? 'Edit account' : 'New account'}</h3>${closeBtn}</div>
     <label class="field">Name<input class="input" name="name" value="${esc(a?.name || '')}" required></label>
+    <label class="field">Type<select class="input" name="type">${ACCOUNT_TYPES.map(([k, l]) => `<option value="${k}" ${(a?.type || 'saving') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     <div class="two"><label class="field">Currency<input class="input" name="currency" value="${esc(a?.currency || 'THB')}" maxlength="3" style="text-transform:uppercase"></label>
     ${a ? `<label class="check" style="align-self:end;padding-bottom:10px"><input type="checkbox" name="archived" ${a.archived ? 'checked' : ''}> Archived</label>` : `<label class="field">Opening balance<input class="input" name="opening" inputmode="decimal" placeholder="0"></label>`}</div>
     ${a ? '' : `<label class="field">Categories<select class="input" name="copy"><option value="">Start with no categories</option>${data().accounts.map((x, i) => `<option value="${esc(x.id)}" ${i === 0 ? 'selected' : ''}>Copy from ${esc(x.name)} (${data().categories.filter(c => c.account_id === x.id).length})</option>`).join('')}</select></label>`}
@@ -44,10 +47,10 @@ export function accountEditor(id?: string) {
       }
       const name = f.name.value.trim();
       if (!name) { toast('Name is required'); return false; }
-      const cur = (f.currency.value.trim() || 'THB').toUpperCase();
-      if (a) { await db.put('accounts', a.id, { ...strip(a), name, currency: cur, archived: f.archived.checked }); return; }
+      const cur = (f.currency.value.trim() || 'THB').toUpperCase(), type = f.type.value as AccountType;
+      if (a) { await db.put('accounts', a.id, { ...strip(a), name, currency: cur, type, archived: f.archived.checked }); return; }
 
-      const nid = db.uid(), items: Change[] = [{ table: 'accounts', id: nid, data: { name, currency: cur, archived: false, sort: data().accounts.length } }];
+      const nid = db.uid(), items: Change[] = [{ table: 'accounts', id: nid, data: { name, currency: cur, type, archived: false, sort: data().accounts.length } }];
       const newIds = new Map<string, string>(), src = data().categories.filter(c => f.copy.value && c.account_id === f.copy.value);
       for (const c of src) newIds.set(c.id, db.uid());
       for (const c of src) items.push({ table: 'categories', id: newIds.get(c.id)!, data: { ...strip(c), account_id: nid, parent_id: newIds.get(c.parent_id || '') || '' } });

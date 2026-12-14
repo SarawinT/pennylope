@@ -14,6 +14,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -23,10 +24,13 @@ import (
 
 // Tables lists every synced table and its data columns (sync columns excluded).
 var Tables = map[string][]string{
-	"accounts":   {"name", "currency", "archived", "sort"},
+	// type: "saving" (everyday money) or "stock" (holds stocks); "" is read as saving.
+	"accounts":   {"name", "currency", "archived", "sort", "type"},
 	"categories": {"name", "type", "icon", "color", "parent_id", "account_id"},
 	// transfer_id links the two legs of a transfer between accounts (both carry the same id).
-	"transactions": {"date", "amount", "account_id", "category_id", "note", "exclude_report", "created_at", "transfer_id"},
+	// symbol, quantity and price describe a trade in a stock account: quantity units of symbol at
+	// price each (account currency, major units); a positive amount is a buy, a negative one a sell.
+	"transactions": {"date", "amount", "account_id", "category_id", "note", "exclude_report", "created_at", "transfer_id", "symbol", "quantity", "price"},
 	"budgets":      {"category_id", "amount"},
 	"settings":     {"value"}, // id = setting name, e.g. month_start_day
 	// A savings goal in an account. mode "account": progress is the account's balance;
@@ -42,7 +46,7 @@ const schema = `
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS accounts (
   id TEXT PRIMARY KEY, name TEXT NOT NULL DEFAULT '', currency TEXT NOT NULL DEFAULT 'THB',
-  archived INTEGER NOT NULL DEFAULT 0, sort INTEGER NOT NULL DEFAULT 0,
+  archived INTEGER NOT NULL DEFAULT 0, sort INTEGER NOT NULL DEFAULT 0, type TEXT NOT NULL DEFAULT 'saving',
   updated_at INTEGER NOT NULL, device TEXT NOT NULL DEFAULT '', deleted INTEGER NOT NULL DEFAULT 0, seq INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS categories (
   id TEXT PRIMARY KEY, name TEXT NOT NULL DEFAULT '', type TEXT NOT NULL DEFAULT 'expense',
@@ -52,6 +56,7 @@ CREATE TABLE IF NOT EXISTS transactions (
   id TEXT PRIMARY KEY, date TEXT NOT NULL DEFAULT '', amount INTEGER NOT NULL DEFAULT 0,
   account_id TEXT NOT NULL DEFAULT '', category_id TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '',
   exclude_report INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL DEFAULT 0,
+  transfer_id TEXT NOT NULL DEFAULT '', symbol TEXT NOT NULL DEFAULT '', quantity REAL NOT NULL DEFAULT 0, price REAL NOT NULL DEFAULT 0,
   updated_at INTEGER NOT NULL, device TEXT NOT NULL DEFAULT '', deleted INTEGER NOT NULL DEFAULT 0, seq INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS budgets (
   id TEXT PRIMARY KEY, category_id TEXT NOT NULL DEFAULT '', amount INTEGER NOT NULL DEFAULT 0,
@@ -230,6 +235,24 @@ func migrate(db *sql.DB) error {
 			return err
 		}
 	}
+	for col, def := range map[string]string{"symbol": "TEXT NOT NULL DEFAULT ''", "quantity": "REAL NOT NULL DEFAULT 0", "price": "REAL NOT NULL DEFAULT 0"} {
+		ok, err := has("transactions", col)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			if _, err := db.Exec(`ALTER TABLE transactions ADD COLUMN ` + col + ` ` + def); err != nil {
+				return err
+			}
+		}
+	}
+	if ok, err := has("accounts", "type"); err != nil {
+		return err
+	} else if !ok {
+		if _, err := db.Exec(`ALTER TABLE accounts ADD COLUMN type TEXT NOT NULL DEFAULT 'saving'`); err != nil {
+			return err
+		}
+	}
 	_, err := db.Exec(`CREATE INDEX IF NOT EXISTS tx_transfer ON transactions(transfer_id) WHERE transfer_id != ''`)
 	return err
 }
@@ -338,20 +361,39 @@ func (s *Store) Apply(changes []Change) (int, error) {
 		var curD string
 		err := tx.QueryRow(`SELECT updated_at, device FROM `+c.Table+` WHERE id=?`, c.ID).Scan(&curU, &curD)
 		if err == nil && c.Table == "transactions" {
-			// Writers that don't know created_at or transfer_id (older app
-			// versions, edits built from scratch) keep the stored values.
-			_, hasTransfer := c.Data["transfer_id"]
-			if normalize("created_at", c.Data["created_at"]) == int64(0) || !hasTransfer {
-				var created int64
-				var transfer string
-				if e := tx.QueryRow(`SELECT created_at, transfer_id FROM transactions WHERE id=?`, c.ID).Scan(&created, &transfer); e == nil {
-					if normalize("created_at", c.Data["created_at"]) == int64(0) {
-						c.Data = withKey(c.Data, "created_at", created)
-					}
-					if !hasTransfer {
-						c.Data = withKey(c.Data, "transfer_id", transfer)
+			// Writers that don't know created_at, transfer_id or the stock fields
+			// (older app versions, edits built from scratch) keep the stored values.
+			keep := []string{}
+			if normalize("created_at", c.Data["created_at"]) == int64(0) {
+				keep = append(keep, "created_at")
+			}
+			for _, col := range []string{"transfer_id", "symbol", "quantity", "price"} {
+				if _, ok := c.Data[col]; !ok {
+					keep = append(keep, col)
+				}
+			}
+			if len(keep) > 0 {
+				vals := make([]any, len(keep))
+				ptrs := make([]any, len(keep))
+				for i := range vals {
+					ptrs[i] = &vals[i]
+				}
+				if e := tx.QueryRow(`SELECT `+strings.Join(keep, ",")+` FROM transactions WHERE id=?`, c.ID).Scan(ptrs...); e == nil {
+					for i, col := range keep {
+						c.Data = withKey(c.Data, col, vals[i])
 					}
 				}
+			}
+		}
+		if c.Table == "accounts" {
+			// Writers that don't know the account type (older app versions)
+			// keep the stored one; a new account without one is a saving account.
+			if t, _ := c.Data["type"].(string); t == "" {
+				t = AccountSaving
+				if err == nil {
+					_ = tx.QueryRow(`SELECT type FROM accounts WHERE id=?`, c.ID).Scan(&t)
+				}
+				c.Data = withKey(c.Data, "type", t)
 			}
 		}
 		exists := err == nil
@@ -385,6 +427,9 @@ func (s *Store) Apply(changes []Change) (int, error) {
 
 var intCols = map[string]bool{"archived": true, "sort": true, "amount": true, "exclude_report": true, "created_at": true, "target": true}
 
+// realCols hold decimals (stock quantities and prices).
+var realCols = map[string]bool{"quantity": true, "price": true}
+
 // withKey returns a copy of m with k set to v (the caller's map is untouched).
 func withKey(m map[string]any, k string, v any) map[string]any {
 	out := make(map[string]any, len(m)+1)
@@ -397,6 +442,24 @@ func withKey(m map[string]any, k string, v any) map[string]any {
 
 // normalize converts JSON-decoded values into what the column expects.
 func normalize(col string, v any) any {
+	if realCols[col] {
+		switch x := v.(type) {
+		case float64:
+			return x
+		case json.Number:
+			f, _ := x.Float64()
+			return f
+		case int64:
+			return float64(x)
+		case int:
+			return float64(x)
+		case string:
+			f, _ := strconv.ParseFloat(strings.TrimSpace(x), 64)
+			return f
+		default:
+			return float64(0)
+		}
+	}
 	if intCols[col] {
 		switch x := v.(type) {
 		case nil:

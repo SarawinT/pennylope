@@ -27,6 +27,7 @@ import (
 
 	"pennylope/internal/importer"
 	"pennylope/internal/mcp"
+	"pennylope/internal/quotes"
 	"pennylope/internal/store"
 	"pennylope/internal/tools"
 )
@@ -44,7 +45,9 @@ type Server struct {
 	store  *store.Store
 	token  string
 	caPEM  []byte
-	events *broker
+	events *broker[int64]  // "data changed" pings
+	shows  *broker[string] // pages for the desktop window to show
+	quotes *quotes.Fetcher // market prices, looked up when a page asks
 }
 
 // LoadToken returns the access token, creating it on first use.
@@ -65,7 +68,7 @@ func New(cfg Config, s *store.Store) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Server{cfg: cfg, store: s, token: tok, events: newBroker()}, nil
+	return &Server{cfg: cfg, store: s, token: tok, events: newBroker[int64](), shows: newBroker[string](), quotes: quotes.New()}, nil
 }
 
 // Run starts the listeners and blocks.
@@ -232,6 +235,7 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("GET /ca.crt", s.serveCA)
 	mux.HandleFunc("GET /setup", s.serveSetup)
 	mux.HandleFunc("GET /api/info", s.authed(s.info))
+	mux.HandleFunc("GET /api/quotes", s.authed(s.serveQuotes))
 	mux.HandleFunc("POST /api/sync", s.authed(s.sync))
 	mux.HandleFunc("GET /api/logs", s.authed(s.serveLogs))
 	mux.HandleFunc("POST /api/clientlog", s.authed(s.clientLog))
@@ -283,6 +287,18 @@ func (s *Server) info(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, 200, info)
+}
+
+// serveQuotes answers GET /api/quotes?symbols=AMD,NVDA[&fresh=1] with the latest market prices
+// ({quotes: {AMD: {...}}, missing: {XYZ: "unknown symbol"}}). fresh skips the minute-long cache.
+func (s *Server) serveQuotes(w http.ResponseWriter, r *http.Request) {
+	syms := strings.Split(r.URL.Query().Get("symbols"), ",")
+	if len(syms) > quotes.Max {
+		writeJSON(w, 400, map[string]string{"error": fmt.Sprintf("at most %d symbols", quotes.Max)})
+		return
+	}
+	got, missing := s.quotes.Get(r.Context(), syms, r.URL.Query().Get("fresh") == "1")
+	writeJSON(w, 200, map[string]any{"quotes": got, "missing": missing, "time": time.Now().UnixMilli()})
 }
 
 type syncReq struct {
@@ -412,15 +428,33 @@ func (s *Server) pair(w http.ResponseWriter, _ *http.Request) {
 
 // Change notifications ----------------------------------------------------------
 
-// broker fans out "data changed" pings to connected browsers (SSE).
-type broker struct {
+// broker fans out messages to connected browsers (SSE): "data changed" pings, and requests to show a page.
+type broker[T any] struct {
 	mu   sync.Mutex
-	subs map[chan int64]struct{}
+	subs map[chan T]struct{}
 }
 
-func newBroker() *broker { return &broker{subs: map[chan int64]struct{}{}} }
+func newBroker[T any]() *broker[T] { return &broker[T]{subs: map[chan T]struct{}{}} }
 
-func (b *broker) publish(seq int64) {
+func (b *broker[T]) subscribe() chan T {
+	c := make(chan T, 1)
+	b.mu.Lock()
+	b.subs[c] = struct{}{}
+	b.mu.Unlock()
+	return c
+}
+
+func (b *broker[T]) unsubscribe(c chan T) {
+	b.mu.Lock()
+	delete(b.subs, c)
+	b.mu.Unlock()
+}
+
+// Show asks the open desktop app window to switch to a page (a hash route such as "#/settings"). Only
+// a page served on this computer's loopback address follows it, so phones stay where they are.
+func (s *Server) Show(route string) { s.shows.publish(route) }
+
+func (b *broker[T]) publish(seq T) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	for c := range b.subs {
@@ -458,15 +492,9 @@ func (s *Server) sse(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
-	c := make(chan int64, 1)
-	s.events.mu.Lock()
-	s.events.subs[c] = struct{}{}
-	s.events.mu.Unlock()
-	defer func() {
-		s.events.mu.Lock()
-		delete(s.events.subs, c)
-		s.events.mu.Unlock()
-	}()
+	c, show := s.events.subscribe(), s.shows.subscribe()
+	defer s.events.unsubscribe(c)
+	defer s.shows.unsubscribe(show)
 	fmt.Fprint(w, "retry: 5000\n\n")
 	fl.Flush()
 	ping := time.NewTicker(25 * time.Second)
@@ -477,6 +505,9 @@ func (s *Server) sse(w http.ResponseWriter, r *http.Request) {
 			return
 		case seq := <-c:
 			fmt.Fprintf(w, "event: change\ndata: %d\n\n", seq)
+			fl.Flush()
+		case route := <-show:
+			fmt.Fprintf(w, "event: show\ndata: %s\n\n", route)
 			fl.Flush()
 		case <-ping.C:
 			fmt.Fprint(w, ": ping\n\n")

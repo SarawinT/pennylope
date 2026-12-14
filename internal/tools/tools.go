@@ -40,6 +40,18 @@ func enum(desc string, vals ...string) map[string]any {
 
 var dateDesc = "Date YYYY-MM-DD"
 
+var accountTypeArg = enum("Account type: saving (everyday income and expenses, the default) or stock (holds stocks)", store.AccountSaving, store.AccountStock)
+
+// accountType checks an account type argument; "" stays "" (keep / default).
+func accountType(t string) (string, error) {
+	t = strings.ToLower(strings.TrimSpace(t))
+	switch t {
+	case "", store.AccountSaving, store.AccountStock:
+		return t, nil
+	}
+	return "", fmt.Errorf("account type must be %q or %q", store.AccountSaving, store.AccountStock)
+}
+
 func txProps() map[string]any {
 	return map[string]any{
 		"date":           str("Date YYYY-MM-DD (default: today)"),
@@ -49,6 +61,9 @@ func txProps() map[string]any {
 		"account":        str("Account name or id (default: the first account)"),
 		"note":           str("Free-text note"),
 		"exclude_report": boolean("Exclude from income/expense reports (still counts in balance)"),
+		"symbol":         str("Stock accounts: the stock or fund symbol, e.g. NVDA. Empty string clears the stock fields"),
+		"quantity":       num("Stock accounts: number of shares or units (may be fractional)"),
+		"price":          num("Stock accounts: price per share in the account's currency (buy price for income, sell price for expense)"),
 	}
 }
 
@@ -117,10 +132,11 @@ func All() []Tool {
 			}, "category"), handler: updateCategory},
 		{Name: "create_account", Description: "Create an account (wallet), optionally with an opening balance.",
 			InputSchema: obj(map[string]any{"name": str("Name"), "currency": str("Currency code (default THB)"), "initial_balance": num("Opening balance"),
+				"type":                 accountTypeArg,
 				"copy_categories_from": str("Start with a copy of this account's categories (ask the user which account; each account has its own categories)")}, "name"),
 			handler: createAccount},
-		{Name: "update_account", Description: "Rename, archive or change currency of an account.",
-			InputSchema: obj(map[string]any{"account": str("Account name or id"), "name": str("New name"), "currency": str("Currency code"), "archived": boolean("Archived")}, "account"),
+		{Name: "update_account", Description: "Rename, archive, or change the currency or type of an account.",
+			InputSchema: obj(map[string]any{"account": str("Account name or id"), "name": str("New name"), "currency": str("Currency code"), "type": accountTypeArg, "archived": boolean("Archived")}, "account"),
 			handler:     updateAccount},
 	}
 	list = append(list, transferTools()...)
@@ -303,10 +319,15 @@ type txOut struct {
 	// Transfers: both legs share transfer_id; transfer_with is the other leg's account.
 	TransferID   string `json:"transfer_id,omitempty"`
 	TransferWith string `json:"transfer_with,omitempty"`
+	// Stock accounts.
+	Symbol   string  `json:"symbol,omitempty"`
+	Quantity float64 `json:"quantity,omitempty"`
+	Price    float64 `json:"price,omitempty"`
 }
 
 func outTx(t store.Transaction) txOut {
-	o := txOut{ID: t.ID, Date: t.Date, Amount: toMajor(t.Amount), Currency: t.Currency, Account: t.Account, Category: t.Category, Note: t.Note, Excluded: t.ExcludeReport}
+	o := txOut{ID: t.ID, Date: t.Date, Amount: toMajor(t.Amount), Currency: t.Currency, Account: t.Account, Category: t.Category, Note: t.Note, Excluded: t.ExcludeReport,
+		Symbol: t.Symbol, Quantity: t.Quantity, Price: t.Price}
 	if t.TransferID != "" {
 		o.TransferID, o.Category, o.Excluded = t.TransferID, "Transfer", false
 	}
@@ -347,13 +368,14 @@ func listAccounts(s *store.Store, _ json.RawMessage) (any, error) {
 		ID       string  `json:"id"`
 		Name     string  `json:"name"`
 		Currency string  `json:"currency"`
+		Type     string  `json:"type"`
 		Balance  float64 `json:"balance"`
 		Archived bool    `json:"archived,omitempty"`
 	}
 	res := []out{}
 	totals := map[string]float64{}
 	for _, a := range as {
-		res = append(res, out{a.ID, a.Name, a.Currency, toMajor(a.Balance), a.Archived})
+		res = append(res, out{a.ID, a.Name, a.Currency, a.Type, toMajor(a.Balance), a.Archived})
 		totals[a.Currency] += toMajor(a.Balance)
 	}
 	for k, v := range totals {
@@ -475,6 +497,9 @@ type txArgs struct {
 	Account       *string  `json:"account"`
 	Note          *string  `json:"note"`
 	ExcludeReport *bool    `json:"exclude_report"`
+	Symbol        *string  `json:"symbol"`
+	Quantity      *float64 `json:"quantity"`
+	Price         *float64 `json:"price"`
 }
 
 func catType(s *store.Store, id string) string {
@@ -558,6 +583,24 @@ func (a txArgs) apply(s *store.Store, t *store.Transaction, isNew bool) error {
 	}
 	if a.ExcludeReport != nil {
 		t.ExcludeReport = *a.ExcludeReport
+	}
+	if a.Symbol != nil {
+		t.Symbol, t.StockSet = strings.ToUpper(strings.TrimSpace(*a.Symbol)), true
+		if t.Symbol == "" {
+			t.Quantity, t.Price = 0, 0
+		}
+	}
+	if a.Quantity != nil {
+		if *a.Quantity < 0 {
+			return fmt.Errorf("quantity can't be negative (a sell is a negative amount)")
+		}
+		t.Quantity, t.StockSet = *a.Quantity, true
+	}
+	if a.Price != nil {
+		if *a.Price < 0 {
+			return fmt.Errorf("price can't be negative")
+		}
+		t.Price, t.StockSet = *a.Price, true
 	}
 	if t.CategoryID == "" {
 		return fmt.Errorf("category is required")
@@ -1095,9 +1138,9 @@ func orphanChildren(s *store.Store, id string) []store.Change {
 
 func createAccount(s *store.Store, raw json.RawMessage) (any, error) {
 	var a struct {
-		Name, Currency string
-		InitialBalance float64 `json:"initial_balance"`
-		CopyFrom       string  `json:"copy_categories_from"`
+		Name, Currency, Type string
+		InitialBalance       float64 `json:"initial_balance"`
+		CopyFrom             string  `json:"copy_categories_from"`
 	}
 	if err := decode(raw, &a); err != nil {
 		return nil, err
@@ -1112,8 +1155,15 @@ func createAccount(s *store.Store, raw json.RawMessage) (any, error) {
 	if a.Currency == "" {
 		a.Currency = "THB"
 	}
+	typ, err := accountType(a.Type)
+	if err != nil {
+		return nil, err
+	}
+	if typ == "" {
+		typ = store.AccountSaving
+	}
 	as, _ := s.Accounts()
-	acc := store.Account{ID: store.NewID(), Name: a.Name, Currency: strings.ToUpper(a.Currency), Sort: int64(len(as))}
+	acc := store.Account{ID: store.NewID(), Name: a.Name, Currency: strings.ToUpper(a.Currency), Sort: int64(len(as)), Type: typ}
 	changes := []store.Change{{Table: "accounts", ID: acc.ID, Data: acc.Data()}}
 	copied := map[string]string{} // lower name -> new id
 	if a.CopyFrom != "" {
@@ -1151,13 +1201,13 @@ func createAccount(s *store.Store, raw json.RawMessage) (any, error) {
 		return nil, err
 	}
 	acc.Balance = toMinor(a.InitialBalance)
-	return map[string]any{"id": acc.ID, "name": acc.Name, "currency": acc.Currency, "balance": a.InitialBalance, "categories_copied": len(copied)}, nil
+	return map[string]any{"id": acc.ID, "name": acc.Name, "currency": acc.Currency, "type": acc.Type, "balance": a.InitialBalance, "categories_copied": len(copied)}, nil
 }
 
 func updateAccount(s *store.Store, raw json.RawMessage) (any, error) {
 	var a struct {
-		Account, Name, Currency string
-		Archived                *bool
+		Account, Name, Currency, Type string
+		Archived                      *bool
 	}
 	if err := decode(raw, &a); err != nil {
 		return nil, err
@@ -1182,6 +1232,13 @@ func updateAccount(s *store.Store, raw json.RawMessage) (any, error) {
 	if a.Archived != nil {
 		acc.Archived = *a.Archived
 	}
+	typ, err := accountType(a.Type)
+	if err != nil {
+		return nil, err
+	}
+	if typ != "" {
+		acc.Type = typ
+	}
 	_, err = s.Put("accounts", id, acc.Data(), false)
-	return map[string]any{"id": id, "name": acc.Name, "currency": acc.Currency, "archived": acc.Archived}, err
+	return map[string]any{"id": id, "name": acc.Name, "currency": acc.Currency, "type": acc.Type, "archived": acc.Archived}, err
 }

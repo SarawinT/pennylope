@@ -38,7 +38,7 @@ export function pennyCard() {
       <div class="penny-fields">
         <div class="two"><label class="field">Her name<input class="input" data-action="penny-text" data-key="name" value="${esc(P.name)}" maxlength="24"></label>
           <label class="field">She calls you<input class="input" data-action="penny-text" data-key="callMe" value="${esc(P.callMe)}" maxlength="24"></label></div>
-        <div class="field">Face${swatches('face', OPTIONS.face)}</div>
+        <div class="field">Face${seg('shape', OPTIONS.shape)}${swatches('face', OPTIONS.face)}</div>
         <div class="field">Hair${seg('style', OPTIONS.style)}${swatches('hair', OPTIONS.hair)}</div>
         <div class="field">Glasses${seg('glasses', OPTIONS.glasses)}</div>
         <div class="field">Blazer${swatches('outfit', OPTIONS.outfit)}</div>

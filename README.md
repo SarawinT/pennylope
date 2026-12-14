@@ -25,7 +25,8 @@ and a built-in MCP server so Claude can answer questions about your money.
 ## Why Pennylope?
 
 - **Your data stays home.** Everything lives in a SQLite file on your PC. There's no cloud account, no
-  subscription and no third-party server. Phones sync with the PC over your home Wi-Fi.
+  subscription and no third-party server. Phones sync with the PC over your home Wi-Fi. The one outside call is for
+  stock prices, and it sends nothing but ticker symbols.
 - **Works offline.** The phone app keeps a full copy of your data. Add expenses on the train; they sync
   when you're back home.
 - **Moving from Money Lover is one command.** Import your CSV export, history included. Importing again is safe.
@@ -37,7 +38,8 @@ and a built-in MCP server so Claude can answer questions about your money.
 ## Features
 
 ### 💸 Everyday money
-- **Accounts in any currency** (THB, USD…) with live balances. Totals are kept per currency.
+- **Accounts in any currency** (THB, USD…) with live balances. Totals are kept per currency. An account is a
+  **Saving Account** (everyday money) or a **Stock Account** (see [Stocks](#-stocks)).
 - **Quick entry sheet** with a built-in calculator (`120+58`) and a calculator keypad on phones. Press <kbd>n</kbd>
   for a new transaction on desktop.
 - **Smart category suggestions.** Type a note and Penny picks the category you usually use for it (*"dad"* →
@@ -52,7 +54,19 @@ and a built-in MCP server so Claude can answer questions about your money.
 - **Categories per account** (like Money Lover wallets), with **groups** one level deep (*Food & Beverage →
   Meal, Café, Restaurants*). Reports and budgets roll children up into their group.
 - **Search and filters**: by note, category, amount, type (income, expense or transfer), month or any date range.
-- **Account picker** at the top of every page: look at one account or all of them.
+- **Account picker** at the top of every page: each page shows one account at a time.
+
+### 📈 Stocks
+- **Trades with share counts.** In a Stock Account a transaction also records the **symbol**, **shares** and the
+  **buy or sell price**. Leave Shares empty on a buy and it's worked out from the amount and price.
+- **Your whole portfolio** on Reports: holdings grouped by symbol at **average cost** (fees included), with an
+  allocation donut or bars, **invested over time**, **realized profit** from sells, and the positions you've sold out of.
+  Click a holding to see its trades.
+- **Unrealized profit at today's prices.** Prices are checked when you open the page, or press **↻ Refresh**. There's
+  no live feed. Each holding shows its price, market value and gain or loss, in amount and %.
+- **Home for a stock account** shows the portfolio instead of income and expense: invested, unrealized and realized
+  profit, a portfolio donut and invested over time.
+- Funds without a ticker (e.g. Thai mutual funds) are tracked by amount only, with no shares or prices.
 
 ### 📊 Reports
 - Income vs expense per day or per month, spending and income **by group or category** as bars, a donut or a
@@ -74,8 +88,11 @@ and a built-in MCP server so Claude can answer questions about your money.
 - **Insights**: Penny compares this month with the same point in recent months and points out what stands out:
   *"Shopping is 120% above usual"*, *"you've spent 35% less than usual so far"*, an expense several times bigger
   than usual for its category, or *"no spending for 3 days in a row"*.
-- **Customizable Penny**: face, hair, glasses, outfit, accessory, her name and what she calls you. Synced to all
-  devices.
+- **Customizable Penny**: face shape, hair, glasses, outfit, accessory, her name and what she calls you. Synced to
+  all devices.
+- **Penny on every page**, doing that page's job: noting down a new transaction, poring over a chart, feeding the piggy bank.
+- **A little motion**: cards rise in, bars grow, lines draw and new entries flash. Nothing moves when your system asks
+  for reduced motion.
 - **MCP server** for Claude: 23 tools to search, summarize, add and fix transactions, and manage budgets, goals and
   transfers. The same tools are available as a small REST API for scripts.
 
@@ -142,8 +159,8 @@ make install          # builds the web app and the binary, then adds Pennylope t
 3. puts an icon in the system tray. Closing the window keeps sync running for your phone; use the tray's **Quit**
    to stop.
 
-Tray menu: *Open Pennylope*, *Pair a phone…*, *Start when I log in*, *Quit*. Launching it again while it's running
-just opens the window.
+Tray menu: *Open Pennylope*, *Pair a phone…*, *Start when I log in*, *Quit*. Launching it again while it's running,
+or clicking the tray, brings the open window to the front.
 
 To update later: `git pull && make install`, then Quit from the tray and reopen.
 To remove it: `pennylope uninstall` (your data stays in `~/.local/share/pennylope`).
@@ -232,6 +249,7 @@ Things to try:
 - "Move 10,000 baht from My Money to Port USD; 285.40 dollars arrived."
 - "Make a goal: Japan trip, 60,000 baht by October 2027, I've already saved 8,000. How much a month is that?"
 - "My investment top-ups are recorded as an expense plus an income. Link them into transfers."
+- "Bought 0.5 NVDA at 182.40 in Port USD today, 91.20 dollars."
 
 Changes Claude makes show up in the open app within a couple of seconds, and reach the phone on its next sync.
 
@@ -240,9 +258,9 @@ Changes Claude makes show up in the open app within a couple of seconds, and rea
 
 | Area | Tools |
 |---|---|
-| Accounts | `list_accounts`, `create_account`, `update_account` |
+| Accounts | `list_accounts`, `create_account`, `update_account` (Saving or Stock account) |
 | Categories | `list_categories`, `create_category`, `update_category` (rename, regroup, merge, delete) |
-| Transactions | `search_transactions`, `add_transaction`, `add_transactions`, `update_transaction`, `delete_transaction` |
+| Transactions | `search_transactions`, `add_transaction`, `add_transactions`, `update_transaction`, `delete_transaction` (with symbol, shares and price in stock accounts) |
 | Transfers | `add_transfer`, `update_transfer`, `link_transfer` (turn an expense + income pair into a transfer) |
 | Reports | `get_summary` (by category, group, month, year, day or account) |
 | Budgets | `list_budgets`, `set_budget` |
@@ -268,6 +286,23 @@ linked transactions, one leaving each account, so both balances change while inc
 leave it out. Between accounts in different currencies you enter both amounts (what left, what arrived). Editing or
 deleting either side changes the whole transfer. Older entries recorded as an expense in one account plus an income
 in another can be linked into a transfer by Claude with `link_transfer`; it asks you before linking.
+</details>
+
+<details>
+<summary><b>Stock accounts</b></summary>
+
+Pick **Stock Account** as the type in an account's settings. Its transactions get **Symbol**, **Shares** and a price:
+an income is a **buy** (money into the holding, with its buy price) and an expense a **sell** (with its sell price).
+
+- **Cost** is the average cost: a sell takes shares out at the average price paid so far, and **realized profit** is
+  what the sell brought in minus that cost.
+- **Market prices** come from Yahoo Finance's public quote service, through the PC (so phones get them too). Only the
+  ticker symbols are sent. The PC asks when a stock page is opened or Refresh is pressed, and keeps an answer for a
+  minute. When the market is closed you see the last close. A price in a different currency from the account's is
+  ignored, so a USD account only values USD quotes.
+- A symbol with no share counts (a fund tracked by amount) shows its cost only.
+
+The REST endpoint is `GET /api/quotes?symbols=AMD,NVDA` (add `&fresh=1` to skip the minute cache).
 </details>
 
 <details>
@@ -311,8 +346,9 @@ the same type. Imports put well-known Money Lover categories into their usual gr
 <summary><b>Account picker</b></summary>
 
 The picker at the top of Home, Transactions, Reports and Budgets & Goals scopes every page to one account (balances,
-charts, lists, category filter, budgets, goals, and the default account for new transactions), or to *All
-accounts*. The choice is remembered on each device. Clicking an account on Home also selects it.
+charts, lists, category filter, budgets, goals, and the default account for new transactions). The choice is
+remembered on each device; the first account is shown until you pick one. Clicking an account on Home also selects
+it. A stock account's Home and Reports show its portfolio.
 </details>
 
 <details>
@@ -372,16 +408,17 @@ internal/
   mcp/                  MCP server (stdio and HTTP)
   server/               HTTP/HTTPS, auth, sync, pairing, local CA, logs, CSV import/export
   importer/             Money Lover CSV import
+  quotes/               latest stock prices, on demand (Yahoo Finance chart endpoint)
   desktop/              app window, tray, launcher, autostart
 web/
   src/                  the TypeScript PWA (built into web/static/app.js by esbuild)
     main.ts             starts everything
-    app/                router (pages register with defineView), data-action event registry, logs
+    app/                router (pages register with defineView), data-action event registry, motion, logs
     views/              one file per page (goals.ts is a section of the Budgets & Goals page)
     editors/            the add/edit sheets: transaction, transfer, budget, goal, account, category
-    penny/              Penny's avatar, briefing and customizer
+    penny/              Penny's avatar, page scenes, briefing and customizer
     components/         shared UI: charts, dropdowns, sheet, toast, calculator input
-    data/               IndexedDB replica and sync (db.ts), derived lookups, totals, goal progress
+    data/               IndexedDB replica and sync (db.ts), derived lookups, totals, goal progress, portfolio
     state/              what's on screen: month, account scope, filters
     lib/                pure helpers (dates, payday months, money, calculator), tested in web/test
     sw/                 the offline service worker

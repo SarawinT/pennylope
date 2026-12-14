@@ -16,6 +16,7 @@ export const OPTIONS = {
     ['brown', 'Brown', '#B57A55', '#96603F'],
     ['deep', 'Deep', '#7C4C33', '#643A25'],
   ],
+  shape: [['oval', 'Oval'], ['round', 'Round'], ['heart', 'Heart'], ['square', 'Soft square']],
   hair: [
     ['espresso', 'Espresso', '#3A2A22'],
     ['black', 'Black', '#1F1E24'],
@@ -48,7 +49,7 @@ export interface PennyConfig extends Record<Part, string> {
   callMe: string;
 }
 
-export const DEFAULT: Readonly<PennyConfig> = { name: 'Penny', callMe: 'boss', face: 'copper', hair: 'espresso', style: 'bun', glasses: 'cateye', outfit: 'green', accessory: 'pencil' };
+export const DEFAULT: Readonly<PennyConfig> = { name: 'Penny', callMe: 'boss', face: 'copper', shape: 'oval', hair: 'espresso', style: 'bun', glasses: 'cateye', outfit: 'green', accessory: 'pencil' };
 
 const pick = (list: readonly Option[], key: string) => list.find(o => o[0] === key) || list[0];
 
@@ -70,6 +71,20 @@ export function random(): Record<Part, string> {
 
 const INK = '#2a2326';
 
+/**
+ * Head outlines, drawn to the app logo's proportions: its face is an 11 × 12.5 ellipse, here ×3.18 around
+ * (60, 66). Every shape shares that crown (under the fringe) and differs at the jaw.
+ */
+const TOP = 'M25 66 A35 39.75 0 0 1 95 66';
+const HEADS: Record<string, string> = {
+  oval: `${TOP} A35 39.75 0 0 1 25 66Z`,
+  round: `${TOP} A35 35 0 0 1 25 66Z`,
+  heart: `${TOP} C95 86 82 98 71 103.5 C66 106 63 107 60 107 C57 107 54 106 49 103.5 C38 98 25 86 25 66Z`,
+  square: `${TOP} L95 82 C95 96 86 104 74 104 H46 C34 104 25 96 25 82Z`,
+};
+/** The logo's 64-unit drawing space mapped onto Penny's face. */
+const LOGO = 'transform="translate(60 66) scale(3.18) translate(-32 -32)"';
+
 export interface AvatarOptions {
   mood?: Mood;
   /** Width and height in px. */
@@ -78,6 +93,12 @@ export interface AvatarOptions {
   bg?: string;
   /** Read by screen readers; without one the picture is hidden from them. */
   label?: string;
+}
+
+/** Her skin and its darker shade, for hands drawn next to her. */
+export function skinOf(cfg: unknown): [string, string] {
+  const [, , face, rim] = pick(OPTIONS.face, normalize(cfg).face);
+  return [face!, rim!];
 }
 
 /** Penny as an SVG string. */
@@ -108,20 +129,24 @@ export function pennySVG(cfg: unknown, opts: AvatarOptions = {}): string {
   // body: tiny shoulders in a blazer
   p.push(`<path d="M28 120 Q30 102 60 100 Q90 102 92 120Z" fill="${outfit}"/><path d="M52 101 L60 110 L68 101Z" fill="#ffffff"/>`);
 
-  // head: a coin (or a face) with a faint rim
-  p.push(`<circle cx="60" cy="64" r="40" fill="${face}"/><circle cx="60" cy="64" r="34.5" fill="none" stroke="${rim}" stroke-width="2.5" opacity="0.55"/>`);
+  // head, in the chosen shape
+  const head = HEADS[c.shape] || HEADS.oval;
+  p.push(`<path d="M49 92 H71 V108 H49Z" fill="${rim}"/>`); // neck, a shade darker, as in the logo
+  p.push(`<path d="${head}" fill="${face}"/>`);
 
-  // fringe
-  if (c.style === 'short') p.push(`<path d="M20 62 C18 32 38 22 60 22 C82 22 102 32 100 62 C96 50 88 44 78 44 C70 48 58 50 46 46 C36 46 26 52 20 62Z" fill="${hair}"/>`);
-  else p.push(`<path d="M20 64 C18 34 38 24 60 24 C82 24 102 34 100 64 C96 52 86 44 74 42 C66 50 50 52 40 46 C30 48 24 54 20 64Z" fill="${hair}"/>`);
+  // fringe: the logo's side-swept one; short hair keeps its fuller crop
+  if (c.style === 'short') p.push(`<path d="M22 64 C20 32 38 21 60 21 C82 21 100 32 98 64 C94 51 87 45 78 44 C70 48 58 50 46 46 C36 46 27 52 22 64Z" fill="${hair}"/>`);
+  else p.push(`<path ${LOGO} d="M20.6 28.6 C20.6 21.5 25 16.6 32 16.6 C39 16.6 43.4 21.5 43.4 28.6 C39 25.8 35 23 33 19.8 C30.5 24 26 26.8 20.6 28.6Z" fill="${hair}"/>`);
 
-  // eyes
-  if (mood === 'happy') p.push(`<path d="M39 71 Q46 62 53 71 M67 71 Q74 62 81 71" stroke="${INK}" stroke-width="4" stroke-linecap="round" fill="none"/>`);
+  // eyes (grouped so CSS can make her blink)
+  p.push('<g class="eyes">');
+  if (mood === 'happy') p.push(`<path d="M40.5 71 Q46 64.5 51.5 71 M68.5 71 Q74 64.5 79.5 71" stroke="${INK}" stroke-width="${small ? 5 : 3.6}" stroke-linecap="round" fill="none"/>`);
   else {
-    const ey = mood === 'noted' ? 73 : 70;
-    p.push(`<ellipse cx="46" cy="${ey}" rx="6.5" ry="8" fill="${INK}"/><ellipse cx="74" cy="${ey}" rx="6.5" ry="8" fill="${INK}"/>`);
-    if (!small) p.push(`<circle cx="48.5" cy="${ey - 3}" r="2.6" fill="#fff"/><circle cx="76.5" cy="${ey - 3}" r="2.6" fill="#fff"/><circle cx="44" cy="${ey + 3}" r="1.2" fill="#fff"/><circle cx="72" cy="${ey + 3}" r="1.2" fill="#fff"/>`);
+    const ey = mood === 'noted' ? 71.5 : 69.5, er = small ? 6 : 4.4;
+    p.push(`<ellipse cx="46" cy="${ey}" rx="${er}" ry="${er * 1.1}" fill="${INK}"/><ellipse cx="74" cy="${ey}" rx="${er}" ry="${er * 1.1}" fill="${INK}"/>`);
+    if (!small) p.push(`<circle cx="47.6" cy="${ey - 1.8}" r="1.5" fill="#fff"/><circle cx="75.6" cy="${ey - 1.8}" r="1.5" fill="#fff"/>`);
   }
+  p.push('</g>');
   if (mood === 'worried') p.push(`<path d="M37 56 L50 52 M83 56 L70 52" stroke="${hair}" stroke-width="3.5" stroke-linecap="round"/>`);
 
   // glasses
@@ -130,12 +155,12 @@ export function pennySVG(cfg: unknown, opts: AvatarOptions = {}): string {
   if (c.glasses === 'cateye') p.push(`<g fill="#ffffff" fill-opacity="0.18" stroke="${INK}" stroke-width="${gw}" stroke-linejoin="round"><path d="M31 62 Q38 58 47 59 Q58 60 58 70 Q57 81 46 81 Q35 80 31 62Z"/><path d="M89 62 Q82 58 73 59 Q62 60 62 70 Q63 81 74 81 Q85 80 89 62Z"/></g><path d="M58 67 Q60 65 62 67" stroke="${INK}" stroke-width="${gw}" fill="none"/>`);
 
   // blush + mouth
-  p.push(`<ellipse cx="34" cy="85" rx="6" ry="3.6" fill="#FF7E95" opacity="0.5"/><ellipse cx="86" cy="85" rx="6" ry="3.6" fill="#FF7E95" opacity="0.5"/>`);
+  p.push(`<ellipse cx="37" cy="84" rx="6" ry="3.6" fill="#FF7E95" opacity="0.5"/><ellipse cx="83" cy="84" rx="6" ry="3.6" fill="#FF7E95" opacity="0.5"/>`);
   if (!small) {
-    if (mood === 'happy') p.push(`<path d="M53 85 Q60 95 67 85Z" fill="${INK}"/>`);
-    else if (mood === 'worried') p.push(`<path d="M54 90 Q60 85 66 90" stroke="${INK}" stroke-width="3" stroke-linecap="round" fill="none"/>`);
-    else if (mood === 'noted') p.push(`<path d="M56 88 Q60 91 64 88" stroke="${INK}" stroke-width="3" stroke-linecap="round" fill="none"/>`);
-    else p.push(`<path d="M54 86 Q60 92 66 86" stroke="${INK}" stroke-width="3" stroke-linecap="round" fill="none"/>`);
+    if (mood === 'happy') p.push(`<path d="M53.5 88 Q60 97 66.5 88Z" fill="${INK}"/>`);
+    else if (mood === 'worried') p.push(`<path d="M54.5 93 Q60 88 65.5 93" stroke="${INK}" stroke-width="3" stroke-linecap="round" fill="none"/>`);
+    else if (mood === 'noted') p.push(`<path d="M56 91 Q60 94 64 91" stroke="${INK}" stroke-width="3" stroke-linecap="round" fill="none"/>`);
+    else p.push(`<path d="M53 89 Q60 95 67 89" stroke="${INK}" stroke-width="3" stroke-linecap="round" fill="none"/>`);
   }
 
   // accessories in front of the hair

@@ -7,7 +7,7 @@ import { goalStatuses, setAside, type GoalStatus } from '../data/goals.ts';
 import { parseDay, shortDate } from '../lib/dates.ts';
 import { esc, safeColor } from '../lib/dom.ts';
 import { money } from '../lib/money.ts';
-import { ava, penny } from '../penny/penny.ts';
+import { penny, scene } from '../penny/penny.ts';
 import { scope } from '../state/scope.ts';
 import '../editors/goal.ts';
 
@@ -74,7 +74,7 @@ export function goalRows(limit = Infinity) {
 /** The goals section of the Budgets & Goals page. */
 export function goalsSection() {
   const sc = scope(), live = goalStatuses(sc), archived = goalStatuses(sc, true).filter(s => s.g.archived);
-  const empty = `<div class="card goal-empty"><div>${ava('hello', 56)}</div><div><h2 style="margin:0 0 6px">What are you saving for?</h2>
+  const empty = `<div class="card goal-empty"><div>${scene('goal', 72)}</div><div><h2 style="margin:0 0 6px">What are you saving for?</h2>
     <p class="muted" style="margin:0 0 12px">A trip, a new laptop, a rainy-day fund… Make it a goal and ${esc(penny().name)} works out how much to put aside each month.</p>
     <button class="btn primary" data-action="new-goal">+ New goal</button></div></div>`;
   return `<section id="goals" class="goals-section" aria-labelledby="goals-h">
