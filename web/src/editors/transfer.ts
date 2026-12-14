@@ -1,6 +1,7 @@
 // Move money between two accounts. A transfer is two transactions sharing a transfer_id: money out of
 // one account and into the other. Balances change; income and expense don't. Across currencies each
 // side has its own amount (what left, what arrived).
+import { dateField } from '../components/date-field.ts';
 import { calcInput } from '../components/calc-input.ts';
 import { closeBtn, fields, openSheet } from '../components/sheet.ts';
 import { toast } from '../components/toast.ts';
@@ -61,7 +62,7 @@ export function transferEditor(transferId?: string, preset: TransferPreset = {},
       <label class="field">To<select class="input" name="to">${opts(toId)}</select></label>
     </div>
     <label class="field" id="tf-recv" hidden><span>Received in <b id="tf-to-cur"></b></span><input class="input" name="received" inputmode="decimal" autocomplete="off" placeholder="Amount that arrived" value="${esc(inn ? fmtAmount(inn.amount) : '')}"></label>
-    <div class="two"><label class="field">Date<input class="input" type="date" name="date" value="${esc(out?.date || preset.date || today())}" required></label>
+    <div class="two"><label class="field">Date${dateField(out?.date || preset.date || today(), 'name="date" required')}</label>
       <label class="field">Note<input class="input" name="note" value="${esc(out?.note ?? preset.note ?? '')}" placeholder="Optional"></label></div>
     <div class="penny-note" id="tf-hint" aria-live="polite" hidden></div>
     <div class="actions">${pair ? '<button class="btn danger left" value="delete" formnovalidate>Delete</button>' : ''}<button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="save">Save</button></div>`,

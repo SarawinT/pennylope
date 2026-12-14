@@ -5,7 +5,7 @@ import { defineView, render } from '../app/router.ts';
 import { phoneSync, syncText } from '../components/sync-indicator.ts';
 import { errMsg, toast } from '../components/toast.ts';
 import * as db from '../data/db.ts';
-import { monthLabel, shortDate, today } from '../lib/dates.ts';
+import { dateTime, monthLabel, shortDate, today } from '../lib/dates.ts';
 import { $, $maybe, esc, isLocal } from '../lib/dom.ts';
 import { pennyCard } from '../penny/customizer.ts';
 import { monthEnd, monthStart, startDay, thisMonth } from '../state/month.ts';
@@ -80,7 +80,7 @@ defineView('settings', {
       <div class="card"><h2><span class="h-em">🔄</span>Sync</h2>
         <div class="rows">
           <div class="row"><span class="grow">Status</span><span id="sync-status">${esc(syncText())}</span></div>
-          <div class="row"><span class="grow">Last sync</span><span>${s.lastSync ? new Date(s.lastSync).toLocaleString() : 'never'}</span></div>
+          <div class="row"><span class="grow">Last sync</span><span>${s.lastSync ? dateTime(s.lastSync) : 'never'}</span></div>
           <div class="row"><span class="grow">Unsynced changes</span><span>${s.pending}</span></div>
           <div class="row"><span class="grow">This device</span><span class="muted small">${esc(db.deviceId())}</span></div>
           <div class="row"><span class="grow">App version</span><span>v${esc(VERSION)}</span></div>

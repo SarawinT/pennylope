@@ -1,4 +1,5 @@
 // Add or edit a savings goal, and set money aside for one (or take it back out).
+import { dateField } from '../components/date-field.ts';
 import { onClick } from '../app/actions.ts';
 import { calcInput } from '../components/calc-input.ts';
 import { closeBtn, fields, openSheet } from '../components/sheet.ts';
@@ -48,7 +49,7 @@ export function goalEditor(id?: string) {
       <label class="field">Name<input class="input" name="name" value="${esc(g?.name || '')}" placeholder="e.g. Japan trip" required></label></div>
     <div class="icon-picks" role="group" aria-label="Pick an icon">${ICONS.map(i => `<button type="button" class="chip" data-icon="${i}">${i}</button>`).join('')}</div>
     <div class="two"><label class="field"><span>Target (<span id="g-cur">${esc(cur(defAcc))}</span>)</span><input class="input" name="target" inputmode="decimal" autocomplete="off" value="${g ? g.target / 100 : ''}" placeholder="0" required></label>
-      <label class="field">By (optional)<input class="input" type="date" name="deadline" value="${esc(g?.deadline || '')}"></label></div>
+      <label class="field">By (optional)${dateField(g?.deadline || '', 'name="deadline"')}</label></div>
     <label class="field">Account<select class="input" name="account">${accounts.filter(a => !a.archived || a.id === defAcc).map(a => `<option value="${esc(a.id)}" ${a.id === defAcc ? 'selected' : ''}>${esc(a.name)} (${esc(a.currency)})</option>`).join('')}</select></label>
     <div class="field"><span class="muted small">How it adds up</span><div class="seg" id="g-mode" role="group" aria-label="How progress is measured">${MODES.map(([k, l]) => `<button type="button" data-mode="${k}" class="t-acc ${mode === k ? 'on' : ''}" aria-pressed="${mode === k}">${l}</button>`).join('')}</div>
       <p class="muted small" id="g-mode-help" style="margin:4px 0 0"></p></div>
@@ -128,7 +129,7 @@ export function entryEditor(goalId: string, sign: 1 | -1 = 1, entryId?: string) 
     <p class="muted small sheet-sub">${money(st.progress, cur)} of ${money(g.target, cur)} set aside in ${esc(data().acc.get(g.account_id)?.name || '')}. Nothing moves between accounts.</p>
     <div class="seg" id="e-dir">${([[1, '🐷 Set aside', 'inc'], [-1, '↩️ Take out', 'exp']] as const).map(([d, l, c]) => `<button type="button" data-dir="${d}" class="t-${c} ${dir === d ? 'on' : ''}">${l}</button>`).join('')}</div>
     <div class="amount-wrap"><span class="cur">${esc(cur)}</span><input class="amount-input num t-${dir > 0 ? 'inc' : 'exp'}" name="amount" inputmode="decimal" autocomplete="off" placeholder="0.00" aria-label="Amount" value="${e ? Math.abs(e.amount) / 100 : ''}"></div>
-    <div class="two"><label class="field">Date<input class="input" type="date" name="date" value="${esc(e?.date || today())}" required></label>
+    <div class="two"><label class="field">Date${dateField(e?.date || today(), 'name="date" required')}</label>
       <label class="field">Note<input class="input" name="note" value="${esc(e?.note || '')}" placeholder="Optional"></label></div>
     <div class="actions">${e ? '<button class="btn danger left" value="delete" formnovalidate>Delete</button>' : ''}<button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="save">Save</button></div>`,
 

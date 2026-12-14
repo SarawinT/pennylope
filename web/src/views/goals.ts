@@ -4,7 +4,7 @@ import { onClick } from '../app/actions.ts';
 import { render } from '../app/router.ts';
 import { data } from '../data/derived.ts';
 import { goalStatuses, setAside, type GoalStatus } from '../data/goals.ts';
-import { parseDay, shortDate } from '../lib/dates.ts';
+import { shortDate } from '../lib/dates.ts';
 import { esc, safeColor } from '../lib/dom.ts';
 import { money } from '../lib/money.ts';
 import { penny, scene } from '../penny/penny.ts';
@@ -14,7 +14,7 @@ import '../editors/goal.ts';
 const open = new Set<string>(); // goals whose history is shown
 let showArchived = false;
 
-const byDate = (d: string) => parseDay(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+const byDate = shortDate;
 const PENCIL = '<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4"/></svg>';
 
 /** One line on how the goal is doing. HTML. */

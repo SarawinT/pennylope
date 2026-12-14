@@ -7,7 +7,7 @@ import { donut, mountDonuts, stat, type DonutSlice } from '../components/fragmen
 import { data } from '../data/derived.ts';
 import { portfolio, valuation, type Holding, type Portfolio, type Valued } from '../data/portfolio.ts';
 import { loadPrices, needPrices, prices, pricesDue } from '../data/quotes.ts';
-import { monthLabel, parseDay, today } from '../lib/dates.ts';
+import { monthLabel, shortDate, today } from '../lib/dates.ts';
 import { esc } from '../lib/dom.ts';
 import { decimal, money, short } from '../lib/money.ts';
 import { monthEnd, monthsBetween } from '../state/month.ts';
@@ -17,7 +17,7 @@ const txsOf = (accountId: string) => data().txs.filter(t => t.account_id === acc
 /** A short tag for the symbol's bar: letters and digits only, up to 4. */
 const tag = (s: string) => s.replace(/[^A-Za-z0-9]/g, '').slice(0, 4);
 /** "2 Apr 26": short enough for a phone, with the year. */
-const day = (d: string) => parseDay(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: '2-digit' });
+const day = shortDate;
 const shares = (h: Holding) => h.shares === null ? '<span class="muted">–</span>' : decimal(h.shares, 7);
 const signed = (v: number, cur: string) => v ? `<span class="${v > 0 ? 'inc' : 'exp'}">${money(v, cur, { sign: true })}</span>` : '<span class="muted">–</span>';
 
@@ -48,6 +48,40 @@ const VIEW_KEY = 'portView';
 const allocView = () => (localStorage.getItem(VIEW_KEY) === 'bars' ? 'bars' : 'pie');
 
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
+
+/**
+ * The Holdings table's columns. units: true for columns that need share counts, false for the one
+ * shown only without them. v gives what the column sorts by; null (no price yet) always sorts last.
+ */
+interface Col { key: string; label: string; units?: boolean; v: (h: Holding, x: Valued | undefined) => number | string | null }
+const COLS: Col[] = [
+  { key: 'symbol', label: 'Symbol', v: h => h.symbol },
+  { key: 'shares', label: 'Shares', units: true, v: h => h.shares },
+  { key: 'avg', label: 'Avg cost', units: true, v: h => h.avgCost },
+  { key: 'price', label: 'Price', units: true, v: (_, x) => x?.price ?? null },
+  { key: 'cost', label: 'Invested', v: h => h.cost },
+  { key: 'value', label: 'Value', units: true, v: (_, x) => x?.value ?? null },
+  { key: 'unrealized', label: 'Unrealized', units: true, v: (_, x) => x?.unrealized ?? null },
+  { key: 'share', label: 'Share', v: h => h.cost },
+  { key: 'realized', label: 'Realized', units: true, v: h => h.realized },
+  { key: 'last', label: 'Last trade', units: false, v: h => h.last },
+];
+const colsFor = (units: boolean) => COLS.filter(c => c.units === undefined || c.units === units);
+
+/** How Holdings is sorted, kept across restarts: biggest investment first unless a header was clicked. */
+const SORT_KEY = 'portSort';
+function holdSort(units: boolean): { col: Col; asc: boolean } {
+  const [key, dir] = (localStorage.getItem(SORT_KEY) || '').split(':');
+  const col = colsFor(units).find(c => c.key === key);
+  return col ? { col, asc: dir === 'asc' } : { col: COLS.find(c => c.key === 'cost')!, asc: false };
+}
+function sortHoldings(hs: Holding[], byS: Map<string, Valued>, { col, asc }: { col: Col; asc: boolean }) {
+  return hs.map(h => ({ h, k: col.v(h, byS.get(h.symbol)) })).sort((a, b) => {
+    if (a.k === null || b.k === null) return a.k === b.k ? b.h.cost - a.h.cost : a.k === null ? 1 : -1;
+    const d = typeof a.k === 'string' ? a.k.localeCompare(b.k as string) : a.k - (b.k as number);
+    return (asc ? d : -d) || b.h.cost - a.h.cost;
+  }).map(r => r.h);
+}
 
 /** The symbols worth a price check: open holdings with share counts. */
 const priceable = (p: Portfolio) => p.open.filter(h => h.shares !== null).map(h => h.symbol);
@@ -124,7 +158,12 @@ export function portfolioHtml(accountId: string) {
       <span class="nm">${esc(h.symbol)}${h.shares !== null ? ` <span class="muted small">${decimal(h.shares, 4)} sh</span>` : ''}</span>
       <span class="v num">${money(h.cost, cur)}<span class="pct">${pct(h.cost).toFixed(1)}%</span></span>
       <span class="track"><span class="fill" style="width:${((h.cost / max) * 100).toFixed(1)}%"></span></span></div>`).join('');
-  const rows = p.open.map(h => `<tr data-action="port-symbol" data-symbol="${esc(h.symbol)}" style="cursor:pointer">
+  const sort = holdSort(units);
+  const head = colsFor(units).map(c => {
+    const on = c === sort.col, ind = on ? (sort.asc ? '▲' : '▼') : '';
+    return `<th class="${c.key === 'symbol' ? '' : 'r'}" ${on ? `aria-sort="${sort.asc ? 'ascending' : 'descending'}"` : ''}><button class="th-sort${on ? ' on' : ''}" data-action="port-sort" data-key="${c.key}" title="Sort by ${esc(c.label.toLowerCase())}">${esc(c.label)}<span class="sort-ind" aria-hidden="true">${ind}</span></button></th>`;
+  }).join('');
+  const rows = sortHoldings(p.open, byS, sort).map(h => `<tr data-action="port-symbol" data-symbol="${esc(h.symbol)}" style="cursor:pointer">
       <td><b>${esc(h.symbol)}</b></td>${unitCells(h)}
       <td class="r num">${money(h.cost, cur)}</td>${valueCells(h)}<td class="r num">${pct(h.cost).toFixed(1)}%</td>
       ${units ? `<td class="r num">${signed(h.realized, cur)}</td>` : `<td class="r muted">${esc(day(h.last))}</td>`}</tr>`).join('');
@@ -142,7 +181,7 @@ export function portfolioHtml(accountId: string) {
         ${allocView() === 'pie' ? portDonut(p, cur) : bars || '<div class="empty">Nothing held</div>'}</div>
       <div class="card"><h2><span class="h-em">📈</span>Invested over time <span class="muted small" style="font-weight:500">· month end</span></h2><div class="chart" id="c-invested"></div></div>
       <div class="card span-2"><h2><span class="h-em">💼</span>Holdings</h2><div class="table-scroll"><table class="data ${units ? 'wide' : ''}"><thead><tr>
-        <th>Symbol</th>${units ? '<th class="r">Shares</th><th class="r">Avg cost</th><th class="r">Price</th>' : ''}<th class="r">Invested</th>${units ? '<th class="r">Value</th><th class="r">Unrealized</th>' : ''}<th class="r">Share</th>${units ? '<th class="r">Realized</th>' : '<th class="r">Last trade</th>'}</tr></thead>
+        ${head}</tr></thead>
         <tbody>${rows}</tbody><tfoot><tr><td><b>Total</b></td>${units ? '<td></td><td></td><td></td>' : ''}<td class="r num"><b>${money(p.invested, cur)}</b></td>
         ${units ? (v.priced ? `<td class="r num"><b>${money(v.value, cur)}</b></td><td class="r num"><b class="${v.unrealized >= 0 ? 'inc' : 'exp'}">${money(v.unrealized, cur, { sign: true })}</b><span class="pct">${v.pricedCost ? pctOf(v.unrealized, v.pricedCost) : ''}</span></td>` : `<td class="r">${pending}</td><td class="r">${pending}</td>`) : ''}
         <td class="r">100%</td>${units ? `<td class="r num">${signed(p.open.reduce((s, h) => s + h.realized, 0), cur)}</td>` : '<td></td>'}</tr></tfoot></table></div></div>
@@ -172,6 +211,13 @@ onClick('prices-refresh', el => {
   const done = loadPrices(syms, true);
   render(); // show "checking prices"
   done.then(() => render());
+});
+onClick('port-sort', el => {
+  const key = el.dataset.key!, [cur, dir] = (localStorage.getItem(SORT_KEY) || 'cost:desc').split(':');
+  // a new column starts A→Z for names and biggest first for numbers and dates; clicking it again flips it
+  const asc = key === cur ? dir !== 'asc' : key === 'symbol';
+  localStorage.setItem(SORT_KEY, `${key}:${asc ? 'asc' : 'desc'}`);
+  render();
 });
 onClick('port-view', el => { localStorage.setItem(VIEW_KEY, el.dataset.view || 'pie'); render(); });
 

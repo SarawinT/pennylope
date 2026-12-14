@@ -11,7 +11,8 @@ import { scope } from '../state/scope.ts';
 import { showTxRange } from '../state/ui.ts';
 import type { Mood } from './avatar.ts';
 
-export interface InsightItem { em: string; text: string; cta: string; mood?: Mood }
+/** key names the card for dismissing it: the same finding keeps the same key all day. */
+export interface InsightItem { key: string; em: string; text: string; cta: string; mood?: Mood }
 
 /** Expenses in a currency (and the scoped account), as plain records; transfers and excluded rows left out. */
 function expenses(cur: string): Exp[] {
@@ -37,7 +38,7 @@ export function insights(m: string, cur: string): { items: InsightItem[]; streak
   if (cmp?.spike) {
     const s = cmp.spike;
     items.push({
-      em: '📈', mood: 'worried',
+      key: `spike:${s.group}`, em: '📈', mood: 'worried',
       text: `${name(s.group)} is ${Math.round(s.pct * 100)}% above usual: ${cash(s.now)} so far, against about ${cash(s.usual)} by this point in recent months.`,
       cta: `<button class="link" data-action="brief-group" data-key="${esc(s.group)}" data-from="${from}" data-to="${now}">See them</button>`,
     });
@@ -48,7 +49,7 @@ export function insights(m: string, cur: string): { items: InsightItem[]; streak
   if (big) {
     const times = big.times >= 10 ? Math.round(big.times) : Math.round(big.times * 10) / 10;
     items.push({
-      em: '🔎',
+      key: `big:${big.tx.id}`, em: '🔎',
       text: `${money(big.tx.amount, cur)} for ${name(big.tx.cat)} on ${shortDate(big.tx.date)} is about ${times}× what it usually costs (${cash(big.usual)}).`,
       cta: `<button class="link" data-action="edit-tx" data-id="${esc(big.tx.id)}">See it</button>`,
     });
@@ -57,8 +58,8 @@ export function insights(m: string, cur: string): { items: InsightItem[]; streak
   if (cmp?.pace && items.length < 2) {
     const p = cmp.pace, pct = Math.round(Math.abs(p.pct) * 100);
     items.push(p.pct < 0
-      ? { em: '🌱', mood: 'happy', text: `You've spent ${pct}% less than usual so far this month: ${cash(p.now)}, against about ${cash(p.usual)} by now in recent months.`, cta: '<a href="#/reports">See reports</a>' }
-      : { em: '📊', text: `Spending is running ${pct}% above usual this month: ${cash(p.now)} so far, against about ${cash(p.usual)} by now in recent months.`, cta: '<a href="#/reports">See reports</a>' });
+      ? { key: 'pace-low', em: '🌱', mood: 'happy', text: `You've spent ${pct}% less than usual so far this month: ${cash(p.now)}, against about ${cash(p.usual)} by now in recent months.`, cta: '<a href="#/reports">See reports</a>' }
+      : { key: 'pace-high', em: '📊', text: `Spending is running ${pct}% above usual this month: ${cash(p.now)} so far, against about ${cash(p.usual)} by now in recent months.`, cta: '<a href="#/reports">See reports</a>' });
   }
 
   return { items: items.slice(0, 2), streak: noSpendStreak(exps, now) };
