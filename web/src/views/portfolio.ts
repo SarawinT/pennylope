@@ -7,7 +7,7 @@ import { donut, mountDonuts, stat, type DonutSlice } from '../components/fragmen
 import { data } from '../data/derived.ts';
 import { portfolio, valuation, type Holding, type Portfolio, type Valued } from '../data/portfolio.ts';
 import { loadPrices, needPrices, prices, pricesDue } from '../data/quotes.ts';
-import { monthLabel, parseDay, today } from '../lib/dates.ts';
+import { monthLabel, shortDate, today } from '../lib/dates.ts';
 import { esc } from '../lib/dom.ts';
 import { decimal, money, short } from '../lib/money.ts';
 import { monthEnd, monthsBetween } from '../state/month.ts';
@@ -17,7 +17,7 @@ const txsOf = (accountId: string) => data().txs.filter(t => t.account_id === acc
 /** A short tag for the symbol's bar: letters and digits only, up to 4. */
 const tag = (s: string) => s.replace(/[^A-Za-z0-9]/g, '').slice(0, 4);
 /** "2 Apr 26": short enough for a phone, with the year. */
-const day = (d: string) => parseDay(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: '2-digit' });
+const day = shortDate;
 const shares = (h: Holding) => h.shares === null ? '<span class="muted">–</span>' : decimal(h.shares, 7);
 const signed = (v: number, cur: string) => v ? `<span class="${v > 0 ? 'inc' : 'exp'}">${money(v, cur, { sign: true })}</span>` : '<span class="muted">–</span>';
 

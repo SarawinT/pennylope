@@ -1,4 +1,5 @@
 // Reports: totals for a period, the trend chart, spending and income by group, and balance over time.
+import { dateField } from '../components/date-field.ts';
 import { onChange, onClick } from '../app/actions.ts';
 import { defineView, render } from '../app/router.ts';
 import { barChart, lineChart } from '../components/charts.ts';
@@ -72,7 +73,7 @@ defineView('reports', {
     return `<div class="page-head">${scene('reports', 56)}<h1>Reports</h1>${phoneSync()}${scopePicker()}</div>
     <div class="toolbar"><select class="input" data-action="report-preset" aria-label="Period">${PRESETS.map(([k, l]) => `<option value="${k}" ${r.preset === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
       <select class="input" data-action="report-cat" aria-label="Category"><option value="">All categories</option>${keyOptions(r.category, scope())}</select>
-      ${r.preset === 'custom' ? `<input class="input" type="date" value="${esc(from)}" data-action="report-date" data-key="from" aria-label="From"><input class="input" type="date" value="${esc(to)}" data-action="report-date" data-key="to" aria-label="To">` : `<span class="muted small">${esc(from)} → ${esc(to)}</span>`}</div>
+      ${r.preset === 'custom' ? dateField(from, 'data-action="report-date" data-key="from" aria-label="From"') + dateField(to, 'data-action="report-date" data-key="to" aria-label="To"') : `<span class="muted small">${esc(from)} → ${esc(to)}</span>`}</div>
     ${cats ? `<div class="report-filter"><span class="ico">${esc(c?.icon || '🏷️')}</span><span class="grow"><b>${esc(c?.name || r.category)}</b>${only ? ' <span class="muted small">without its sub-categories</span>' : ''}</span>
       <button class="btn small" data-action="report-cat-tx">Transactions</button><button class="btn icon small" data-action="report-cat-clear" aria-label="Show all categories" title="Show all categories"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>` : ''}
     <div class="grid cols-4" style="margin-bottom:16px">

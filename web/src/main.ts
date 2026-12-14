@@ -3,6 +3,7 @@
 import { startActions } from './app/actions.ts';
 import { noteSync, startLogs } from './app/logs.ts';
 import { render, softRender, startRouter } from './app/router.ts';
+import { startDateFields } from './components/date-field.ts';
 import { startAutoEnhance } from './components/dropdown.ts';
 import { sheet } from './components/sheet.ts';
 import { renderSync } from './components/sync-indicator.ts';
@@ -22,6 +23,7 @@ startLogs();
 startActions();
 startRouter();
 startAutoEnhance();
+startDateFields();
 
 $('#fab').addEventListener('click', () => txEditor());
 document.addEventListener('keydown', e => {

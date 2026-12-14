@@ -6,7 +6,7 @@ import * as db from '../data/db.ts';
 import { curOf, data } from '../data/derived.ts';
 import { budgetStatus, totals } from '../data/totals.ts';
 import { goalStatuses } from '../data/goals.ts';
-import { addDays, daysBetween, parseDay, today } from '../lib/dates.ts';
+import { addDays, daysBetween, today, weekdayDate } from '../lib/dates.ts';
 import { esc } from '../lib/dom.ts';
 import { money } from '../lib/money.ts';
 import { monthEnd, monthFrac, monthStart, startDay, thisMonth } from '../state/month.ts';
@@ -18,6 +18,8 @@ import { insights } from './insights.ts';
 import { ava, penny } from './penny.ts';
 
 interface Item {
+  /** Names the card for dismissing it on its own; a different finding (over budget rather than close) gets a new key. */
+  key: string;
   em: string;
   text: string;
   /** HTML: a link or button. */
@@ -25,6 +27,16 @@ interface Item {
 }
 
 const DISMISSED = 'briefDismissed';
+/** Cards dismissed one at a time today: { day, keys }. */
+const DISMISSED_ITEMS = 'briefDismissedItems';
+
+function dismissedItems(): Set<string> {
+  try {
+    const v = JSON.parse(localStorage.getItem(DISMISSED_ITEMS) || 'null');
+    if (v?.day === today() && Array.isArray(v.keys)) return new Set(v.keys);
+  } catch { /* unreadable: start afresh */ }
+  return new Set();
+}
 const budgetsLink = '<a href="#/budgets">See budgets</a>';
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
@@ -36,33 +48,35 @@ export function briefing() {
   const left = daysBetween(today(), to) + 1, payday = startDay() > 1 ? 'payday' : 'the new month';
   const items: Item[] = [];
   let mood: Mood = 'hello';
+  const gone = dismissedItems(); // Penny's mood only answers to the cards still on show
 
   // budgets
   const rows = budgetStatus(m).filter(r => r.cur === cur);
   const risky = rows.filter(r => r.p > Math.max(0.8, frac)).slice(0, 2);
   for (const r of risky) {
-    mood = 'worried';
+    if (!gone.has(`budget:${r.c.id}:${r.p > 1 ? 'over' : 'near'}`)) mood = 'worried';
     items.push(r.p > 1
-      ? { em: '⛔', text: `${r.c.name} is over budget by ${money(r.spent - r.b.amount, r.cur)}.`, cta: budgetsLink }
-      : { em: '⚠️', text: `${r.c.name} is at ${Math.round(r.p * 100)}% of budget, with ${plural(left, 'day')} to ${payday}.`, cta: budgetsLink });
+      ? { key: `budget:${r.c.id}:over`, em: '⛔', text: `${r.c.name} is over budget by ${money(r.spent - r.b.amount, r.cur)}.`, cta: budgetsLink }
+      : { key: `budget:${r.c.id}:near`, em: '⚠️', text: `${r.c.name} is at ${Math.round(r.p * 100)}% of budget, with ${plural(left, 'day')} to ${payday}.`, cta: budgetsLink });
   }
-  if (!risky.length && rows.length) items.push({ em: '✅', text: `All ${rows.length} budget${rows.length === 1 ? ' is' : 's are'} on track.`, cta: budgetsLink });
+  if (!risky.length && rows.length) items.push({ key: 'budgets-ok', em: '✅', text: `All ${rows.length} budget${rows.length === 1 ? ' is' : 's are'} on track.`, cta: budgetsLink });
 
   // payday and pace
   const T = totals(from, to, cur);
-  const when = parseDay(addDays(to, 1)).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' });
+  const when = weekdayDate(addDays(to, 1));
   let pace = '';
   if (T.inc > 0 && frac >= 0.15) {
     const save = T.inc - Math.round(T.exp / frac);
     pace = save >= 0 ? ` At this pace you'll save about ${money(save, cur, { noCents: true })}.` : ` At this pace you'll overspend by about ${money(-save, cur, { noCents: true })}.`;
-    if (save > 0 && !risky.length && frac > 0.5) mood = 'happy';
+    if (save > 0 && !risky.length && frac > 0.5 && !gone.has('payday')) mood = 'happy';
   }
-  items.push({ em: '📅', text: `${startDay() > 1 ? 'Payday' : 'A new month starts'} ${left === 1 ? 'tomorrow' : `on ${when}`}.${pace}`, cta: '<a href="#/reports">See reports</a>' });
+  items.push({ key: 'payday', em: '📅', text: `${startDay() > 1 ? 'Payday' : 'A new month starts'} ${left === 1 ? 'tomorrow' : `on ${when}`}.${pace}`, cta: '<a href="#/reports">See reports</a>' });
 
   // insights: what stands out compared with recent months
   const ins = insights(m, cur);
   for (const i of ins.items) {
     items.push(i);
+    if (gone.has(i.key)) continue;
     if (i.mood === 'worried' && mood !== 'happy') mood = 'worried';
     if (i.mood === 'happy' && mood === 'hello') mood = 'happy';
   }
@@ -73,13 +87,13 @@ export function briefing() {
   const behind = gs.filter(s => s.leftNow).sort((a, b) => b.leftNow! / (b.perMonth || 1) - a.leftNow! / (a.perMonth || 1))[0];
   const reached = gs.find(s => s.reached && s.added > 0);
   if (reached) {
-    mood = 'happy';
-    items.push({ em: '🎉', text: `You reached ${reached.g.name}: ${money(reached.progress, reached.cur, { noCents: true })} saved!`, cta: goalsLink });
+    if (!gone.has(`goal-reached:${reached.g.id}`)) mood = 'happy';
+    items.push({ key: `goal-reached:${reached.g.id}`, em: '🎉', text: `You reached ${reached.g.name}: ${money(reached.progress, reached.cur, { noCents: true })} saved!`, cta: goalsLink });
   } else if (behind) {
-    items.push({ em: behind.g.icon || '🎯', text: `${behind.g.name}: put aside ${money(behind.leftNow!, behind.cur, { noCents: true })} more this month to stay on track (${Math.floor(behind.p * 100)}% there).`,
+    items.push({ key: `goal-behind:${behind.g.id}`, em: behind.g.icon || '🎯', text: `${behind.g.name}: put aside ${money(behind.leftNow!, behind.cur, { noCents: true })} more this month to stay on track (${Math.floor(behind.p * 100)}% there).`,
       cta: behind.g.mode === 'saved' ? `<button class="link" data-action="goal-add" data-id="${esc(behind.g.id)}">Set aside</button>` : `<button class="link" data-action="goal-transfer" data-id="${esc(behind.g.id)}">Transfer in</button>` });
   } else if (gs.some(s => s.perMonth !== null)) {
-    items.push({ em: '🚩', text: `Your goals are on track this month.`, cta: goalsLink });
+    items.push({ key: 'goals-ok', em: '🚩', text: `Your goals are on track this month.`, cta: goalsLink });
   }
 
   // yesterday
@@ -87,21 +101,31 @@ export function briefing() {
   const ys = data().txs.filter(t => t.date === y && t.amount < 0 && !t.exclude_report && curOf(t) === cur && (!sc || t.account_id === sc));
   const ysum = ys.reduce((s, t) => s - t.amount, 0);
   items.push(ys.length
-    ? { em: '🧾', text: `You logged ${plural(ys.length, 'expense')} yesterday, ${money(ysum, cur)} in total. All filed.`, cta: `<button class="link" data-action="brief-yesterday" data-day="${y}">Review them</button>` }
+    ? { key: 'yesterday', em: '🧾', text: `You logged ${plural(ys.length, 'expense')} yesterday, ${money(ysum, cur)} in total. All filed.`, cta: `<button class="link" data-action="brief-yesterday" data-day="${y}">Review them</button>` }
     : ins.streak >= 2
-      ? { em: '🙌', text: `No spending for ${ins.streak} days in a row. Nice!`, cta: '<button class="link" data-action="brief-add">Forgot one? Add it</button>' }
-      : { em: '🧾', text: 'Nothing logged yesterday. Anything to add?', cta: '<button class="link" data-action="brief-add">Add one</button>' });
+      ? { key: 'streak', em: '🙌', text: `No spending for ${ins.streak} days in a row. Nice!`, cta: '<button class="link" data-action="brief-add">Forgot one? Add it</button>' }
+      : { key: 'yesterday', em: '🧾', text: 'Nothing logged yesterday. Anything to add?', cta: '<button class="link" data-action="brief-add">Add one</button>' });
 
+  const show = items.filter(i => !gone.has(i.key));
+  if (!show.length) return '';
   const h = new Date().getHours(), hello = h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
-  const date = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+  const date = weekdayDate(today());
   return `<section class="card brief" aria-label="${esc(P.name)}'s briefing">
     <div class="brief-ava">${ava(mood, 64, 'var(--accent-soft)', P.name)}</div>
     <div class="brief-body">
       <div class="brief-head"><h2>${esc(hello)}, ${esc(P.callMe)}.</h2><span class="muted small">${esc(P.name)}'s briefing · ${esc(date)}</span><button class="link small brief-dismiss" data-action="brief-dismiss">Dismiss for today</button></div>
-      <div class="brief-items">${items.map(i => `<div class="brief-item"><div><span class="brief-em" aria-hidden="true">${i.em}</span>${esc(i.text)}</div><div class="small">${i.cta}</div></div>`).join('')}</div>
+      <div class="brief-items">${show.map(i => `<div class="brief-item"><button class="brief-x" data-action="brief-item-dismiss" data-key="${esc(i.key)}" aria-label="Dismiss for today" title="Dismiss for today"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button><div><span class="brief-em" aria-hidden="true">${i.em}</span>${esc(i.text)}</div><div class="small">${i.cta}</div></div>`).join('')}</div>
     </div></section>`;
 }
 
 onClick('brief-dismiss', () => { localStorage.setItem(DISMISSED, today()); render(); });
+onClick('brief-item-dismiss', el => {
+  const keys = dismissedItems().add(el.dataset.key!);
+  localStorage.setItem(DISMISSED_ITEMS, JSON.stringify({ day: today(), keys: [...keys] }));
+  const card = el.closest('.brief-item')!, brief = card.closest('.brief')!;
+  // the last card takes the whole briefing with it; otherwise just this one goes, and the rest close up
+  if (brief.querySelectorAll('.brief-item').length === 1) { brief.remove(); return; }
+  card.remove();
+});
 onClick('brief-add', () => txEditor());
 onClick('brief-yesterday', el => showTxRange(el.dataset.day!, el.dataset.day!, { type: 'expense' }));

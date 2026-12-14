@@ -1,5 +1,6 @@
 // Add or edit a transaction. For a new expense Penny shows what it leaves in its budget, and confirms
 // what she filed when it's saved.
+import { dateField } from '../components/date-field.ts';
 import { onClick } from '../app/actions.ts';
 import { calcInput } from '../components/calc-input.ts';
 import { icon } from '../components/fragments.ts';
@@ -134,7 +135,7 @@ export function txEditor(id?: string, preset: TxPreset = {}) {
       <input class="input" id="cat-search" type="search" placeholder="Search categories" aria-label="Search categories" autocomplete="off">
       <div class="picklist" id="chips" role="radiogroup" aria-label="Category">${chips()}</div>
     </dialog>
-    <div class="two"><label class="field">Date<input class="input" type="date" name="date" value="${esc(t?.date || preset.date || today())}" required></label>
+    <div class="two"><label class="field">Date${dateField(t?.date || preset.date || today(), 'name="date" required')}</label>
       <label class="field">Account<select class="input" name="account">${accounts.filter(a => !a.archived || a.id === defAcc).map(a => `<option value="${esc(a.id)}" ${a.id === defAcc ? 'selected' : ''}>${esc(a.name)} (${esc(a.currency)})</option>`).join('')}</select></label></div>
     <label class="check small"><input type="checkbox" name="excl" ${t?.exclude_report ? 'checked' : ''}> Exclude from reports</label>
     <div class="penny-note" id="tx-hint" aria-live="polite" hidden></div>

@@ -6,7 +6,7 @@ import { phoneSync } from '../components/sync-indicator.ts';
 import * as db from '../data/db.ts';
 import { data } from '../data/derived.ts';
 import { totals } from '../data/totals.ts';
-import { addDays, addMonths, monthLabel, parseDay, shortDate } from '../lib/dates.ts';
+import { addDays, addMonths, monthLabel, shortDate, weekdayDate } from '../lib/dates.ts';
 import { $, esc, isLocal } from '../lib/dom.ts';
 import { money, short } from '../lib/money.ts';
 import { briefing } from '../penny/briefing.ts';
@@ -80,9 +80,8 @@ defineView('', {
     const cur = currency(), days: string[] = [];
     for (let d = monthStart(ui.month), end = monthEnd(ui.month); d <= end; d = addDays(d, 1)) days.push(d);
     const ts = days.map(d => totals(d, d, cur));
-    const dayName = (d: string) => parseDay(d).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
     ui.cleanup.push(barChart($('#c-12m', root), {
-      title: 'Income and expense per day', labels: days.map(d => String(+d.slice(8))), tipTitles: days.map(dayName),
+      title: 'Income and expense per day', labels: days.map(d => String(+d.slice(8))), tipTitles: days.map(weekdayDate),
       series: [{ name: 'Income', color: 'var(--series-1)', values: ts.map(t => t.inc) }, { name: 'Expense', color: 'var(--series-2)', values: ts.map(t => t.exp) }],
       format: v => money(v, cur), short: v => short(v / 100),
       onClick: i => showTxRange(days[i], days[i]),
