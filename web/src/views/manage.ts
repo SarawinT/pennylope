@@ -10,15 +10,16 @@ import { ui } from '../state/ui.ts';
 import type { CategoryType } from '../types.ts';
 import '../editors/account.ts';
 import '../editors/category.ts';
+import { scene } from '../penny/penny.ts';
 
 defineView('manage', {
   html() {
     const { accounts, balance, usage, acc, tree, kids } = data();
     if (!acc.has(ui.catAccount)) ui.catAccount = accounts.find(a => !a.archived)?.id || accounts[0]?.id || '';
-    return `<div class="page-head"><h1>Categories &amp; Accounts</h1>${phoneSync()}</div>
+    return `<div class="page-head">${scene('manage', 56)}<h1>Categories &amp; Accounts</h1>${phoneSync()}</div>
     <div class="grid cols-2">
       <div class="card"><h2><span class="h-em">🏦</span>Accounts<span class="spacer"></span><button class="btn" data-action="edit-account">+ Account</button></h2><div class="rows">
-        ${accounts.map(a => `<div class="row" data-action="edit-account" data-id="${esc(a.id)}" style="cursor:pointer"><span class="grow name">${esc(a.name)} <span class="badge">${esc(a.currency)}</span>${a.archived ? '<span class="badge">archived</span>' : ''}</span><span class="num">${money(balance.get(a.id) || 0, a.currency)}</span></div>`).join('')}
+        ${accounts.map(a => `<div class="row" data-action="edit-account" data-id="${esc(a.id)}" style="cursor:pointer"><span class="grow name">${esc(a.name)} <span class="badge">${esc(a.currency)}</span>${a.type === 'stock' ? '<span class="badge">📈 Stock</span>' : ''}${a.archived ? '<span class="badge">archived</span>' : ''}</span><span class="num">${money(balance.get(a.id) || 0, a.currency)}</span></div>`).join('')}
       </div></div>
       <div class="card"><h2><span class="h-em">🏷️</span>Categories<span class="spacer"></span><button class="btn" data-action="edit-category">+ Category</button></h2>
         <div class="seg acc-seg" style="margin-bottom:8px" role="group" aria-label="Account">${accounts.map(a => `<button data-action="cat-account" data-id="${esc(a.id)}" class="t-acc ${ui.catAccount === a.id ? 'on' : ''}">${esc(a.name)}</button>`).join('')}</div>

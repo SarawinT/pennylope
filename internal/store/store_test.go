@@ -283,3 +283,89 @@ func TestTransferIDKeptForOldWriters(t *testing.T) {
 		t.Fatalf("transfer_id not cleared: %v", legs)
 	}
 }
+
+func TestAccountTypeKeptForOldWriters(t *testing.T) {
+	s := open(t)
+	typeOf := func(id string) string {
+		t.Helper()
+		as, err := s.Accounts()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, a := range as {
+			if a.ID == id {
+				return a.Type
+			}
+		}
+		t.Fatalf("account %s missing", id)
+		return ""
+	}
+	// a new account without a type is a saving account
+	if _, err := s.Put("accounts", "a1", map[string]any{"name": "Wallet", "currency": "THB"}, false); err != nil {
+		t.Fatal(err)
+	}
+	if got := typeOf("a1"); got != AccountSaving {
+		t.Fatalf("default type = %q", got)
+	}
+	if _, err := s.Put("accounts", "a2", Account{Name: "Broker", Currency: "USD", Type: AccountStock}.Data(), false); err != nil {
+		t.Fatal(err)
+	}
+	// an older app version that doesn't send type keeps the stored one
+	if _, err := s.Put("accounts", "a2", map[string]any{"name": "Broker 2", "currency": "USD"}, false); err != nil {
+		t.Fatal(err)
+	}
+	if got := typeOf("a2"); got != AccountStock {
+		t.Fatalf("type after old write = %q", got)
+	}
+	// changing it works
+	if _, err := s.Put("accounts", "a2", Account{Name: "Broker 2", Currency: "USD", Type: AccountSaving}.Data(), false); err != nil {
+		t.Fatal(err)
+	}
+	if got := typeOf("a2"); got != AccountSaving {
+		t.Fatalf("type after change = %q", got)
+	}
+}
+
+// Stock fields survive writers that leave them out (older app versions, category
+// merges, transfer edits) and are cleared only when a writer sends them.
+func TestStockFieldsKeptForOldWriters(t *testing.T) {
+	s := open(t)
+	get := func() Transaction {
+		t.Helper()
+		txs, _, err := s.Transactions(TxFilter{ID: "x", Limit: 1})
+		if err != nil || len(txs) != 1 {
+			t.Fatalf("txs %v, err %v", txs, err)
+		}
+		return txs[0]
+	}
+	buy := Transaction{Date: "2026-12-01", Amount: 8068, AccountID: "a", CategoryID: "c", Note: "AMD Dime", Symbol: "AMD", Quantity: 0.541042, Price: 149.12}
+	if _, err := s.Put("transactions", "x", buy.Data(), false); err != nil {
+		t.Fatal(err)
+	}
+	if g := get(); g.Symbol != "AMD" || g.Quantity != 0.541042 || g.Price != 149.12 {
+		t.Fatalf("stored %+v", g)
+	}
+	// JSON from the browser: numbers arrive as float64, from an old phone without the fields
+	if _, err := s.Put("transactions", "x", map[string]any{"date": "2026-12-01", "amount": float64(8068), "account_id": "a", "category_id": "c", "note": "edited", "transfer_id": ""}, false); err != nil {
+		t.Fatal(err)
+	}
+	if g := get(); g.Note != "edited" || g.Symbol != "AMD" || g.Quantity != 0.541042 || g.Price != 149.12 {
+		t.Fatalf("after old write %+v", g)
+	}
+	// a Go writer that loaded the row without stock fields keeps them too
+	plain := Transaction{Date: "2026-12-02", Amount: 8068, AccountID: "a", CategoryID: "c2"}
+	if _, err := s.Put("transactions", "x", plain.Data(), false); err != nil {
+		t.Fatal(err)
+	}
+	if g := get(); g.CategoryID != "c2" || g.Symbol != "AMD" {
+		t.Fatalf("after plain write %+v", g)
+	}
+	// clearing on purpose
+	plain.StockSet = true
+	if _, err := s.Put("transactions", "x", plain.Data(), false); err != nil {
+		t.Fatal(err)
+	}
+	if g := get(); g.Symbol != "" || g.Quantity != 0 || g.Price != 0 {
+		t.Fatalf("not cleared %+v", g)
+	}
+}

@@ -25,7 +25,8 @@ type Options struct {
 	DataDir string // for the browser profile
 	Icon    []byte // PNG for the tray
 	Start   func() (<-chan error, error)
-	Hidden  bool // start in the tray without opening the window (login autostart)
+	Hidden  bool               // start in the tray without opening the window (login autostart)
+	Show    func(route string) // switch an open app window to a page, e.g. "#/settings"
 }
 
 // AlreadyRunning reports whether a Pennylope server answers at url.
@@ -85,7 +86,9 @@ func onReady(o Options) {
 			case <-mOpen.ClickedCh:
 				OpenWindow(o.URL, o.DataDir)
 			case <-mPair.ClickedCh:
-				OpenWindow(o.URL+"#/settings", o.DataDir)
+				if OpenWindow(o.URL+"#/settings", o.DataDir) && o.Show != nil {
+					o.Show("#/settings") // the window was already open: take it to pairing
+				}
 			case <-mAuto.ClickedCh:
 				if mAuto.Checked() {
 					if err := SetAutostart(false); err == nil {
@@ -102,9 +105,13 @@ func onReady(o Options) {
 	}()
 }
 
-// OpenWindow shows the UI in a standalone app window, falling back to the
-// default browser when no Chromium-family browser is installed.
-func OpenWindow(url, dataDir string) {
+// OpenWindow brings the app window to the front if it is already open, or else shows the UI in a
+// standalone app window, falling back to the default browser when no Chromium-family browser is
+// installed. It reports whether it raised a window that was already open (still on its own page).
+func OpenWindow(url, dataDir string) (raised bool) {
+	if raiseWindow(dataDir) {
+		return true
+	}
 	if bin, args := chromium(); bin != "" {
 		profile := filepath.Join(dataDir, "window-profile")
 		args = append(args, "--app="+url, "--user-data-dir="+profile, "--class=pennylope", "--no-first-run",
@@ -112,7 +119,7 @@ func OpenWindow(url, dataDir string) {
 		cmd := exec.Command(bin, args...)
 		if err := cmd.Start(); err == nil {
 			go cmd.Wait()
-			return
+			return false
 		}
 	}
 	var cmd *exec.Cmd
@@ -127,6 +134,7 @@ func OpenWindow(url, dataDir string) {
 	if err := cmd.Start(); err == nil {
 		go cmd.Wait()
 	}
+	return false
 }
 
 // chromium finds a browser that supports --app windows.

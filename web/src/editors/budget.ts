@@ -8,6 +8,7 @@ import { data } from '../data/derived.ts';
 import { parseAmount } from '../lib/calc.ts';
 import { $, esc } from '../lib/dom.ts';
 import { currency } from '../state/scope.ts';
+import { scene } from '../penny/penny.ts';
 
 interface BudgetForm { cat: HTMLSelectElement; amount: HTMLInputElement }
 
@@ -20,7 +21,7 @@ export function budgetEditor(id?: string) {
     const cs = free.filter(c => c.account_id === a.id);
     return cs.length ? `<optgroup label="${esc(a.name)}">${cs.map(c => `<option value="${esc(c.id)}" ${c.id === b?.category_id ? 'selected' : ''}>${esc(c.icon + ' ' + c.name)}</option>`).join('')}</optgroup>` : '';
   }).join('');
-  openSheet(`<div class="sheet-head"><h3>${b ? 'Edit budget' : 'New budget'}</h3>${closeBtn}</div>
+  openSheet(`<div class="sheet-head">${scene('budget', 48)}<h3>${b ? 'Edit budget' : 'New budget'}</h3>${closeBtn}</div>
     <label class="field">Category<select class="input" name="cat" ${b ? 'disabled' : ''}>${opts}</select></label>
     <label class="field"><span>Monthly limit (<span id="b-cur">${esc(curOfCat(b?.category_id || free.find(c => acc.has(c.account_id || ''))?.id))}</span>)</span><input class="input" name="amount" inputmode="decimal" value="${b ? b.amount / 100 : ''}" required></label>
     <div class="actions">${b ? '<button class="btn danger left" value="delete" formnovalidate>Delete</button>' : ''}<button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="save">Save</button></div>`,

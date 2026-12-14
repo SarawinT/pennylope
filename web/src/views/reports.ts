@@ -2,7 +2,7 @@
 import { onChange, onClick } from '../app/actions.ts';
 import { defineView, render } from '../app/router.ts';
 import { barChart, lineChart } from '../components/charts.ts';
-import { catBars, catDonut, currencySelect, keyOptions, mountDonuts, scopePicker, stat } from '../components/fragments.ts';
+import { catBars, catDonut, keyOptions, mountDonuts, scopePicker, stat } from '../components/fragments.ts';
 import { phoneSync } from '../components/sync-indicator.ts';
 import { data, idsFor, inAcc } from '../data/derived.ts';
 import { totals } from '../data/totals.ts';
@@ -13,6 +13,11 @@ import { monthEnd, monthOf, monthsBetween, monthStart } from '../state/month.ts'
 import { reportRange } from '../state/ranges.ts';
 import { currency, scope } from '../state/scope.ts';
 import { showTxRange, ui, type ReportPreset } from '../state/ui.ts';
+import { scene } from '../penny/penny.ts';
+import { portfolioHtml, portfolioMount } from './portfolio.ts';
+
+/** The scoped account when it's a stock account: Reports then shows its portfolio. */
+const stockScope = () => { const sc = scope(); return sc && data().acc.get(sc)?.type === 'stock' ? sc : ''; };
 
 const PRESETS: [ReportPreset, string][] = [['this-month', 'This month'], ['last-month', 'Last month'], ['3-months', '3 months'], ['12-months', '12 months'], ['this-year', 'This year'], ['last-year', 'Last year'], ['all', 'All time'], ['custom', 'Custom']];
 const SERIES = (inc: number[], exp: number[]) => [{ name: 'Income', color: 'var(--series-1)', values: inc }, { name: 'Expense', color: 'var(--series-2)', values: exp }];
@@ -40,6 +45,8 @@ const days = (a: string | Date, b: string | Date) => Math.round((new Date(b).get
 
 defineView('reports', {
   html() {
+    const port = stockScope();
+    if (port) return `<div class="page-head">${scene('reports', 56)}<h1>Portfolio</h1>${phoneSync()}${scopePicker()}</div>${portfolioHtml(port)}`;
     const r = ui.report, [from, to] = reportRange(), cur = currency(), cats = reportCats(), T = totals(from, to, cur, cats);
     const months = monthsBetween(from, to).length;
     const span = Math.max(1, days(from, to) + 1);
@@ -62,7 +69,7 @@ defineView('reports', {
         + stat('Per day', money(Math.round(sum / effDays), cur), `over ${effDays} day${effDays === 1 ? '' : 's'}`, '', '📅', 't-acc')
         + stat('Transactions', String(T.n), T.n ? `${money(Math.round(sum / T.n), cur)} on average` : '', '', '🧾', 't-acc');
     };
-    return `<div class="page-head"><h1>Reports</h1>${phoneSync()}${scopePicker()}${currencySelect()}</div>
+    return `<div class="page-head">${scene('reports', 56)}<h1>Reports</h1>${phoneSync()}${scopePicker()}</div>
     <div class="toolbar"><select class="input" data-action="report-preset" aria-label="Period">${PRESETS.map(([k, l]) => `<option value="${k}" ${r.preset === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
       <select class="input" data-action="report-cat" aria-label="Category"><option value="">All categories</option>${keyOptions(r.category, scope())}</select>
       ${r.preset === 'custom' ? `<input class="input" type="date" value="${esc(from)}" data-action="report-date" data-key="from" aria-label="From"><input class="input" type="date" value="${esc(to)}" data-action="report-date" data-key="to" aria-label="To">` : `<span class="muted small">${esc(from)} → ${esc(to)}</span>`}</div>
@@ -83,6 +90,8 @@ defineView('reports', {
     </div>`;
   },
   mount(root) {
+    const port = stockScope();
+    if (port) { portfolioMount(root, port); return; }
     const [from, to] = reportRange(), cur = currency(), months = monthsBetween(from, to), cats = reportCats();
     const format = (v: number) => money(v, cur), axis = (v: number) => short(v / 100);
     mountDonuts(root);

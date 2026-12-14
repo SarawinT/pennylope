@@ -26,5 +26,12 @@ export function calc(src: unknown): number {
 /** The amount typed in a field, in major units (NaN if it isn't one). */
 export const parseAmount = calc;
 
+/** A plain decimal kept at full precision (share counts, unit prices): 0 when blank, NaN when it isn't a number. */
+export function parseDecimal(src: string) {
+  const s = src.replace(/[,\s฿$]/g, '');
+  if (!s) return 0;
+  return /^(\d+\.?\d*|\.\d+)$/.test(s) ? parseFloat(s) : NaN;
+}
+
 /** True when the text is a sum to work out rather than a plain number. */
 export const hasOp = (v: string) => /[\d.]\s*[-+*/x×÷−]\s*[\d.]/i.test(v);

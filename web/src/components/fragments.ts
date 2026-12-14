@@ -5,7 +5,7 @@ import { curOf, data, inAcc, peerOf } from '../data/derived.ts';
 import { budgetStatus, type Totals } from '../data/totals.ts';
 import { addMonths, dayLabel, monthLabel, shortDate } from '../lib/dates.ts';
 import { esc, safeColor } from '../lib/dom.ts';
-import { money } from '../lib/money.ts';
+import { decimal, money } from '../lib/money.ts';
 import { hideTip, showTip } from './charts.ts';
 import { monthEnd, monthFrac, monthStart, startDay } from '../state/month.ts';
 import { currency, scope, setScope } from '../state/scope.ts';
@@ -23,13 +23,6 @@ export function monthNav(m: string, action: 'month' | 'budget-month') {
 onClick('month', el => { ui.month = addMonths(ui.month, +el.dataset.step!); render(); });
 onClick('budget-month', el => { ui.budgetMonth = addMonths(ui.budgetMonth, +el.dataset.step!); render(); });
 
-/** Currency picker, when looking at all accounts and they use more than one. */
-export function currencySelect() {
-  const cs = data().currencies;
-  if (cs.length < 2 || scope()) return '';
-  return `<select class="input" data-action="currency" aria-label="Currency">${cs.map(c => `<option ${c === currency() ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>`;
-}
-onChange('currency', el => { ui.currency = el.value; render(); });
 
 export const accIcon = (a: Account) => (a.currency === 'THB' ? '🏦' : a.currency === 'USD' ? '💵' : '💳');
 
@@ -37,7 +30,7 @@ export const accIcon = (a: Account) => (a.currency === 'THB' ? '🏦' : a.curren
 export function scopePicker() {
   const { accounts } = data(), sc = scope();
   if (accounts.length < 2) return '';
-  return `<select class="input scope-pick" data-action="scope" aria-label="Account"><option value="" ${!sc ? 'selected' : ''}>🗂️ All accounts</option>${accounts
+  return `<select class="input scope-pick" data-action="scope" aria-label="Account">${accounts
     .filter(a => !a.archived || a.id === sc)
     .map(a => `<option value="${esc(a.id)}" ${a.id === sc ? 'selected' : ''}>${accIcon(a)} ${esc(a.name)} · ${esc(a.currency)}</option>`).join('')}</select>`;
 }
@@ -90,14 +83,20 @@ function transferRow(t: Transaction) {
     <span class="amount xfer">${money(t.amount, a?.currency, { sign: true })}</span></button>`;
 }
 
+/** "Buy 0.541 @ 149.12" for a stock trade with a quantity or price, else ''. */
+export function tradeLine(t: Transaction) {
+  if (!t.quantity && !t.price) return '';
+  return [t.amount < 0 ? 'Sell' : 'Buy', t.quantity ? decimal(t.quantity) : '', t.price ? `@ ${decimal(t.price, 4)}` : ''].filter(Boolean).join(' ');
+}
+
 export function txRow(t: Transaction) {
   if (t.transfer_id) return transferRow(t);
   const { cat, acc, accounts } = data();
   const c = cat.get(t.category_id), a = acc.get(t.account_id);
-  const meta = [t.note, accounts.length > 1 && !scope() ? a?.name : ''].filter(Boolean).join(' · ');
+  const meta = [tradeLine(t), t.note, accounts.length > 1 && !scope() ? a?.name : ''].filter(Boolean).join(' · ');
   return `<button class="tx ${t.exclude_report ? 'excluded' : ''}" data-action="edit-tx" data-id="${esc(t.id)}">
     ${icon(c)}
-    <span class="main"><div class="title">${esc(c?.name || 'Uncategorized')}${t.exclude_report ? '<span class="badge">excluded</span>' : ''}</div>
+    <span class="main"><div class="title">${esc(c?.name || 'Uncategorized')}${t.symbol ? `<span class="badge">${esc(t.symbol)}</span>` : ''}${t.exclude_report ? '<span class="badge">excluded</span>' : ''}</div>
     <div class="meta">${esc(meta)}</div></span>
     <span class="amount ${t.amount > 0 ? 'pos' : 'neg'}">${money(t.amount, a?.currency, { sign: t.amount > 0 })}</span></button>`;
 }
@@ -177,27 +176,16 @@ export function budgetRows(m: string, limit = Infinity) {
   }).join('');
 }
 
-/**
- * The same breakdown as a donut with a legend: the biggest groups (or categories) get a slice each in
- * their category colour, the rest fold into "Other". Slices and legend rows open the category like a bar.
- */
-export function catDonut(T: Totals, kind: 'inc' | 'exp', cur: string, byCategory = false) {
-  const { rep } = data(), MAX = 7;
-  const all = [...(byCategory ? T.byCat : T.byGroup).entries()].map(([id, v]) => ({ id, v: v[kind] })).filter(r => r.v > 0).sort((a, b) => b.v - a.v);
-  if (!all.length) return `<div class="empty">Nothing here yet</div>`;
-  const total = all.reduce((a, r) => a + r.v, 0);
-  const rows: { id: string; v: number; name: string; icon: string; color: string }[] = all.slice(0, all.length > MAX + 1 ? MAX : MAX + 1)
-    .map(r => { const c = rep.get(r.id); return { ...r, name: c?.name || 'Uncategorized', icon: c?.icon || '❔', color: safeColor(c?.color) }; });
-  if (all.length > rows.length) {
-    const rest = all.slice(rows.length);
-    rows.push({ id: '', v: rest.reduce((a, r) => a + r.v, 0), name: `Other (${rest.length})`, icon: '⋯', color: 'var(--axis)' });
-  }
+/** One slice of a donut, biggest first. attrs makes the slice and its legend row act like a link. */
+export interface DonutSlice { v: number; name: string; icon?: string; color: string; attrs?: string }
+
+/** A donut with a legend; the total and `note` sit in the middle. Hover tips come from mountDonuts. */
+export function donut(rows: DonutSlice[], cur: string, label: string, note: string) {
+  const total = rows.reduce((a, r) => a + r.v, 0);
+  if (!rows.length || total <= 0) return `<div class="empty">Nothing here yet</div>`;
   const R = 92, r = 58, C = 100, pct = (v: number) => (v / total) * 100;
   const pt = (a: number, rad: number) => `${(C + rad * Math.sin(a)).toFixed(2)},${(C - rad * Math.cos(a)).toFixed(2)}`;
-  const attrs = (x: typeof rows[0]) => x.id
-    ? `data-action="cat-drill" data-id="${esc(x.id)}" ${byCategory ? 'data-exact="1"' : ''} tabindex="0" role="button"`
-    : '';
-  const tip = (x: typeof rows[0]) => `data-name="${esc(x.name)}" data-value="${esc(money(x.v, cur))}" data-pct="${pct(x.v).toFixed(1)}%" data-color="${esc(x.color)}"`;
+  const tip = (x: DonutSlice) => `data-name="${esc(x.name)}" data-value="${esc(money(x.v, cur))}" data-pct="${pct(x.v).toFixed(1)}%" data-color="${esc(x.color)}"`;
   let a = 0;
   const slices = rows.map(x => {
     const sweep = (x.v / total) * Math.PI * 2;
@@ -206,12 +194,32 @@ export function catDonut(T: Totals, kind: 'inc' | 'exp', cur: string, byCategory
       ? `M${pt(0, R)}A${R},${R} 0 1 1 ${pt(Math.PI, R)}A${R},${R} 0 1 1 ${pt(0, R)}M${pt(0, r)}A${r},${r} 0 1 0 ${pt(Math.PI, r)}A${r},${r} 0 1 0 ${pt(0, r)}Z`
       : `M${pt(a, R)}A${R},${R} 0 ${sweep > Math.PI ? 1 : 0} 1 ${pt(a + sweep, R)}L${pt(a + sweep, r)}A${r},${r} 0 ${sweep > Math.PI ? 1 : 0} 0 ${pt(a, r)}Z`;
     a += sweep;
-    return `<path d="${d}" fill="${esc(x.color)}" fill-rule="evenodd" class="slice ${x.id ? 'link' : ''}" ${attrs(x)} ${tip(x)}><title>${esc(x.name)}: ${esc(money(x.v, cur))} (${pct(x.v).toFixed(1)}%)</title></path>`;
+    return `<path d="${d}" fill="${esc(x.color)}" fill-rule="evenodd" class="slice ${x.attrs ? 'link' : ''}" ${x.attrs || ''} ${tip(x)}><title>${esc(x.name)}: ${esc(money(x.v, cur))} (${pct(x.v).toFixed(1)}%)</title></path>`;
   }).join('');
-  const legend = rows.map(x => `<div class="dl-row ${x.id ? 'link' : ''}" ${attrs(x)}><i style="background:${esc(x.color)}"></i><span class="dl-name">${esc(x.icon)} ${esc(x.name)}</span><span class="num">${money(x.v, cur)}</span><span class="pct">${Math.round(pct(x.v))}%</span></div>`).join('');
-  return `<div class="donut"><div class="donut-fig"><svg viewBox="0 0 200 200" role="img" aria-label="${kind === 'exp' ? 'Expense' : 'Income'} by ${byCategory ? 'category' : 'group'}">${slices}</svg>
-    <div class="donut-mid"><b class="num">${money(total, cur, { noCents: true })}</b><span>${all.length} ${byCategory ? 'categor' + (all.length === 1 ? 'y' : 'ies') : 'group' + (all.length === 1 ? '' : 's')}</span></div></div>
+  const legend = rows.map(x => `<div class="dl-row ${x.attrs ? 'link' : ''}" ${x.attrs || ''}><i style="background:${esc(x.color)}"></i><span class="dl-name">${x.icon ? esc(x.icon) + ' ' : ''}${esc(x.name)}</span><span class="num">${money(x.v, cur)}</span><span class="pct">${Math.round(pct(x.v))}%</span></div>`).join('');
+  return `<div class="donut"><div class="donut-fig"><svg viewBox="0 0 200 200" role="img" aria-label="${esc(label)}">${slices}</svg>
+    <div class="donut-mid"><b class="num">${money(total, cur, { noCents: true })}</b><span>${esc(note)}</span></div></div>
     <div class="donut-legend">${legend}</div></div>`;
+}
+
+/**
+ * The same breakdown as a donut with a legend: the biggest groups (or categories) get a slice each in
+ * their category colour, the rest fold into "Other". Slices and legend rows open the category like a bar.
+ */
+export function catDonut(T: Totals, kind: 'inc' | 'exp', cur: string, byCategory = false) {
+  const { rep } = data(), MAX = 7;
+  const all = [...(byCategory ? T.byCat : T.byGroup).entries()].map(([id, v]) => ({ id, v: v[kind] })).filter(r => r.v > 0).sort((a, b) => b.v - a.v);
+  if (!all.length) return `<div class="empty">Nothing here yet</div>`;
+  const rows: DonutSlice[] = all.slice(0, all.length > MAX + 1 ? MAX : MAX + 1).map(r => {
+    const c = rep.get(r.id);
+    return { v: r.v, name: c?.name || 'Uncategorized', icon: c?.icon || '❔', color: safeColor(c?.color), attrs: `data-action="cat-drill" data-id="${esc(r.id)}" ${byCategory ? 'data-exact="1"' : ''} tabindex="0" role="button"` };
+  });
+  if (all.length > rows.length) {
+    const rest = all.slice(rows.length);
+    rows.push({ v: rest.reduce((a, r) => a + r.v, 0), name: `Other (${rest.length})`, icon: '⋯', color: 'var(--axis)' });
+  }
+  const note = `${all.length} ${byCategory ? 'categor' + (all.length === 1 ? 'y' : 'ies') : 'group' + (all.length === 1 ? '' : 's')}`;
+  return donut(rows, cur, `${kind === 'exp' ? 'Expense' : 'Income'} by ${byCategory ? 'category' : 'group'}`, note);
 }
 
 /** Hover and focus tooltips for the donuts under root. */

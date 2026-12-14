@@ -15,6 +15,8 @@ export interface TxFilter {
   exactCat?: boolean;
   type: '' | 'income' | 'expense' | 'transfer';
   limit: number;
+  /** Only trades of this stock symbol ('' or missing = all). */
+  symbol?: string;
 }
 
 export type ReportPreset = 'this-month' | 'last-month' | '3-months' | '12-months' | 'this-year' | 'last-year' | 'all' | 'custom';
@@ -23,7 +25,7 @@ export interface UIState {
   /** The month shown on Overview and Transactions; set on first render, once settings are loaded. */
   month: string;
   budgetMonth: string;
-  /** The currency shown when looking at all accounts. */
+  /** The currency shown while there are no accounts to take it from. */
   currency: string | null;
   /** The account every page is scoped to ('' = all); undefined until read from localStorage. */
   scope?: string;
@@ -59,6 +61,6 @@ export const ui: UIState = {
 
 /** Show transactions in a date range (from a chart, a breakdown or the briefing). */
 export function showTxRange(from: string, to: string, filter: Partial<TxFilter> = {}) {
-  Object.assign(ui.tx, { mode: 'range', from, to, category: '', exactCat: false, q: '', type: '', limit: 200 }, filter);
+  Object.assign(ui.tx, { mode: 'range', from, to, category: '', exactCat: false, q: '', type: '', limit: 200, symbol: '' }, filter);
   location.hash = '#/transactions';
 }

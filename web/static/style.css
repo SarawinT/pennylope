@@ -21,6 +21,9 @@
   --series-1: #1c9ad6;        /* income bars */
   --series-2: #e5383b;        /* expense bars */
   --seq: #0f8a43;
+  /* categorical slots (portfolio donut), validated for colour-blind separation on this surface;
+     slot 7 never sits next to slot 1 (the gray "Other" slice goes between them) */
+  --cat-1: #257de0; --cat-2: #f47230; --cat-3: #00b894; --cat-4: #f2a600; --cat-5: #ee7fac; --cat-6: #008a17; --cat-7: #6a4ce2;
   --good: #0aac23;
   --warning: #fbb315;
   --critical: #dc3c3d;
@@ -41,6 +44,7 @@
     --accent: #34c77b; --accent-2: #2fd08a; --accent-soft: rgba(52, 199, 123, 0.15); --accent-ink: #052a14;
     --inc: #5cc4f5; --exp: #ff6b6b; --inc-soft: rgba(47, 166, 224, 0.16); --exp-soft: rgba(240, 80, 79, 0.15);
     --series-1: #2fa6e0; --series-2: #f0504f; --seq: #34c77b;
+    --cat-1: #338ced; --cat-2: #e76624; --cat-3: #00a888; --cat-4: #d28e05; --cat-5: #e24d8b; --cat-6: #0aac23; --cat-7: #9887ef;
     --hero: linear-gradient(135deg, #0d5e31 0%, #12853f 50%, #1fa86a 100%); --hero-ink: #ffffff;
     --shadow: 0 1px 2px rgba(0,0,0,.5);
   }
@@ -52,6 +56,7 @@
   --accent: #34c77b; --accent-2: #2fd08a; --accent-soft: rgba(52, 199, 123, 0.15); --accent-ink: #052a14;
   --inc: #5cc4f5; --exp: #ff6b6b; --inc-soft: rgba(47, 166, 224, 0.16); --exp-soft: rgba(240, 80, 79, 0.15);
   --series-1: #2fa6e0; --series-2: #f0504f; --seq: #34c77b;
+  --cat-1: #338ced; --cat-2: #e76624; --cat-3: #00a888; --cat-4: #d28e05; --cat-5: #e24d8b; --cat-6: #0aac23; --cat-7: #9887ef;
   --hero: linear-gradient(135deg, #0d5e31 0%, #12853f 50%, #1fa86a 100%); --hero-ink: #ffffff;
   --shadow: 0 1px 2px rgba(0,0,0,.5);
 }
@@ -546,3 +551,121 @@ html:has(dialog[open]) { overflow: hidden; }
 .goals-section { margin-top: 28px; scroll-margin-top: 16px; }
 .section-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
 .section-head h2 { font-size: 20px; margin: 0; margin-right: auto; display: flex; align-items: center; gap: 8px; }
+
+/* ---------- motion (set off by app/motion.ts; nothing moves when the system asks for reduced motion) ---------- */
+@keyframes rise { from { opacity: 0; transform: translateY(12px); } }
+@keyframes grow-x { from { transform: scaleX(0); } }
+@keyframes grow-y { from { transform: scaleY(0); } }
+@keyframes draw { from { stroke-dashoffset: 1; } }
+@keyframes fade-in { from { opacity: 0; } }
+@keyframes spin-in { from { opacity: 0; transform: rotate(-90deg) scale(.85); } }
+@keyframes sheet-in { from { opacity: 0; transform: translateY(18px) scale(.97); } }
+@keyframes sheet-up { from { transform: translateY(100%); } }
+@keyframes toast-pop { 0% { opacity: 0; transform: translate(-50%, 14px) scale(.94); } 60% { opacity: 1; transform: translate(-50%, -3px) scale(1.02); } }
+@keyframes hop { 0% { transform: scale(.5) rotate(-14deg); } 55% { transform: scale(1.18) rotate(6deg); } 100% { transform: none; } }
+@keyframes row-flash { 0%, 30% { background: var(--accent-soft); box-shadow: inset 4px 0 0 var(--accent); } }
+@keyframes blink { 0%, 94%, 100% { transform: scaleY(1); } 97% { transform: scaleY(.08); } }
+@keyframes wiggle { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-8deg) translateY(-2px); } 60% { transform: rotate(6deg); } }
+@keyframes wave { 0%, 100% { transform: rotate(0); } 20% { transform: rotate(-10deg); } 45% { transform: rotate(8deg); } 70% { transform: rotate(-4deg); } }
+
+@media (prefers-reduced-motion: no-preference) {
+  /* a page you open: cards rise one after another, bars grow, lines draw, the donut turns in */
+  .entering .card, .entering .stat { animation: rise .5s cubic-bezier(.2, .75, .2, 1) both; animation-delay: calc(var(--i, 0) * 50ms); }
+  .entering .brief-item { animation: rise .45s ease-out both; animation-delay: calc(220ms + var(--j, 0) * 80ms); }
+  .entering .brief-ava .penny { transform-origin: 50% 90%; animation: wave .9s .35s ease-in-out both; }
+  .entering .track .fill, .entering .cbar .fill { transform-origin: left; animation: grow-x .9s .15s cubic-bezier(.2, .75, .2, 1) both; }
+  .entering .chart .bar { transform-box: fill-box; transform-origin: bottom; animation: grow-y .6s cubic-bezier(.2, .75, .2, 1) both; animation-delay: calc(150ms + var(--b, 0) * 20ms); }
+  .entering .chart .line { stroke-dasharray: 1; animation: draw 1.1s .2s ease-out both; }
+  .entering .chart .dot { animation: fade-in .4s 1s both; }
+  .entering .donut svg { animation: spin-in .8s .1s cubic-bezier(.2, .75, .2, 1) both; }
+
+  /* sheets and toasts arrive instead of appearing */
+  .sheet[open] { animation: sheet-in .24s cubic-bezier(.2, .75, .2, 1); }
+  .sheet[open]::backdrop { animation: fade-in .24s ease-out; }
+  .toast.pop { animation: toast-pop .34s cubic-bezier(.2, .8, .3, 1.2); }
+  .toast.pop .toast-ava .penny { animation: hop .5s .08s both; }
+
+  /* the entry you just added lights up in its list */
+  .tx.flash { animation: row-flash 1.8s ease-out; }
+
+  /* Penny blinks now and then, and wiggles when you point at her */
+  .penny .eyes { transform-box: fill-box; transform-origin: center; animation: blink 6s infinite; }
+  .brief-ava .penny .eyes { animation-delay: 1.3s; }
+  .toast .penny .eyes { animation-delay: 2.2s; }
+  .brand:hover .penny, .penny-summary .penny:hover, .penny-preview .penny:hover, .brief-ava .penny:hover { transform-origin: 50% 90%; animation: wiggle .55s ease-in-out; }
+
+  /* buttons give a little when pressed */
+  .btn, .chip, .fab, .seg button, .swatch, .cbar, .tx { transition: transform .14s ease, background-color .15s, box-shadow .15s, border-color .15s; }
+  .btn:active, .chip:active, .seg button:active, .swatch:active { transform: scale(.95); }
+  .tx:active, .cbar:active { transform: scale(.99); }
+  .fab:hover { transform: translateY(-2px); box-shadow: 0 10px 26px rgba(22, 179, 90, .5); }
+  .fab:active { transform: scale(.92); }
+  .fab svg { transition: transform .25s cubic-bezier(.2, .8, .3, 1.3); }
+  .fab:hover svg { transform: rotate(90deg); }
+}
+@media (prefers-reduced-motion: no-preference) and (max-width: 899px) {
+  .sheet[open] { animation: sheet-up .28s cubic-bezier(.2, .75, .2, 1); }
+}
+
+/* ---------- Penny at work (penny/scenes.ts): one small scene per page and editor ---------- */
+.scene { flex: none; display: block; }
+.page-head .scene { margin: -6px 0 -6px -2px; }
+.sheet-head .scene { margin: -6px 0; }
+@media (max-width: 899px) { .page-head .scene { width: 44px; height: 44px; } }
+
+@keyframes sc-steam { 0% { opacity: 0; transform: translateY(4px); } 30%, 60% { opacity: 1; } 100% { opacity: 0; transform: translateY(-6px); } }
+@keyframes sc-draw { 0%, 18% { stroke-dashoffset: 1; opacity: 1; } 58%, 88% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 0; } }
+@keyframes sc-pencil {
+  0%, 15% { transform: translate(-24px, 0); } 20% { transform: translate(-21px, -2px); } 25% { transform: translate(-18px, 0); }
+  30% { transform: translate(-15px, -2px); } 35% { transform: translate(-12px, 0); } 40% { transform: translate(-9px, -2px); }
+  45% { transform: translate(-6px, 0); } 50% { transform: translate(-3px, -2px); } 58%, 88% { transform: none; } 100% { transform: translate(-24px, 0); }
+}
+@keyframes sc-hop { 0% { opacity: 0; transform: translate(0, 6px); } 12%, 22% { opacity: 1; transform: none; } 48% { transform: translate(15px, -16px); }
+  74% { opacity: 1; transform: translate(30px, 0); } 92%, 100% { opacity: 0; transform: translate(30px, 8px); } }
+@keyframes sc-bar { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(.55); } }
+@keyframes sc-glass { 0%, 100% { transform: translateX(-8px); } 50% { transform: translateX(8px); } }
+@keyframes sc-drop { 0% { opacity: 0; transform: translateY(-14px); } 15% { opacity: 1; } 55% { opacity: 1; transform: translateY(12px); } 70%, 100% { opacity: 0; transform: translateY(18px); } }
+@keyframes sc-key { 0%, 55%, 85%, 100% { fill: #8a9089; } 62%, 78% { fill: #3fd17a; } }
+@keyframes sc-tap { 0%, 52%, 72%, 100% { transform: none; } 60% { transform: translate(-2px, 2px); } }
+@keyframes sc-flag { 0%, 100% { transform: skewY(0); } 25% { transform: skewY(-7deg) scaleX(.94); } 75% { transform: skewY(6deg) scaleX(.97); } }
+@keyframes sc-drawer { 0%, 25%, 100% { transform: none; } 45%, 80% { transform: translateX(9px); } }
+@keyframes sc-swing { 0%, 100% { transform: rotate(-7deg); } 50% { transform: rotate(7deg); } }
+@keyframes sc-card { 0%, 15%, 100% { transform: translateY(-3px); } 45%, 75% { transform: translateY(9px); } }
+@keyframes sc-spin { to { transform: rotate(360deg); } }
+
+@media (prefers-reduced-motion: no-preference) {
+  /* each scene plays a few times when it appears, then rests; pointing at Penny sets it going again */
+  .scene * { animation-iteration-count: 3 !important; }
+  .scene:hover * { animation-iteration-count: infinite !important; }
+  .scene .penny .eyes { animation-iteration-count: infinite !important; }
+
+  .sc-steam { animation: sc-steam 2.4s ease-out infinite; }
+  .sc-check, .sc-scribble { stroke-dasharray: 1; animation: sc-draw 2.8s ease-in-out infinite; }
+  .sc-pencil { animation: sc-pencil 2.8s ease-in-out infinite; }
+  .sc-hop { animation: sc-hop 2.6s ease-in-out infinite; }
+  .sc-bars rect { transform-box: fill-box; transform-origin: bottom; animation: sc-bar 2.4s ease-in-out infinite; }
+  .sc-bars rect:nth-child(2) { animation-delay: .3s; } .sc-bars rect:nth-child(3) { animation-delay: .6s; } .sc-bars rect:nth-child(4) { animation-delay: .9s; }
+  .sc-glass { animation: sc-glass 3s ease-in-out infinite; }
+  .sc-drop { animation: sc-drop 2.4s ease-in infinite; }
+  .sc-key { animation: sc-key 2s infinite; }
+  .sc-tap { animation: sc-tap 2s infinite; }
+  .sc-flag { transform-box: fill-box; transform-origin: left center; animation: sc-flag 2.2s ease-in-out infinite; }
+  .sc-drawer { animation: sc-drawer 3.2s ease-in-out infinite; }
+  .sc-swing { transform-box: fill-box; transform-origin: 20% 0; animation: sc-swing 2.4s ease-in-out infinite; }
+  .sc-card { animation: sc-card 2.8s ease-in-out infinite; }
+  .sc-cw, .sc-ccw { transform-box: fill-box; transform-origin: center; }
+  .sc-cw { animation: sc-spin 7s linear infinite; }
+  .sc-ccw { animation: sc-spin 5.25s linear infinite reverse; }
+}
+
+/* Portfolio (Reports for a stock account) */
+.cbar .ico.sym { font-size: 10px; font-weight: 700; letter-spacing: -0.02em; background: var(--surface-2); color: var(--text-2); }
+.table-scroll { overflow-x: auto; }
+.table-scroll table.data.wide { min-width: 560px; }
+table.data tfoot td { border-top: 2px solid var(--border); }
+table.data tbody tr[data-action]:hover { background: var(--surface-2); }
+.table-scroll td:last-child, .table-scroll th:last-child { white-space: nowrap; }
+.prices-line { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; }
+.prices-line .grow { flex: 1; min-width: 0; }
+.prices-line .btn.small { padding: 5px 10px; font-size: 13px; min-height: 0; flex: none; }
+table.data td .pct { display: block; font-size: 12px; color: var(--text-2); font-weight: 500; }

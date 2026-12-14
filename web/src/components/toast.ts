@@ -14,6 +14,9 @@ export function toast(msg: string, action?: ToastAction | null, mood?: Mood) {
   if (mood) { const s = document.createElement('span'); s.className = 'toast-ava'; s.innerHTML = ava(mood, 28, ''); t.prepend(s); }
   if (action) { const b = document.createElement('button'); b.textContent = action.label; b.onclick = () => { t.hidden = true; action.run(); }; t.appendChild(b); }
   t.hidden = false;
+  t.classList.remove('pop');
+  void t.offsetWidth; // restart the pop-in for back-to-back toasts
+  t.classList.add('pop');
   clearTimeout(timer);
   timer = setTimeout(() => { t.hidden = true; }, action ? 6000 : 2500);
 }

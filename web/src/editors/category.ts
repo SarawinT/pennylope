@@ -8,6 +8,7 @@ import { data, inAcc } from '../data/derived.ts';
 import { esc, safeColor } from '../lib/dom.ts';
 import { ui } from '../state/ui.ts';
 import { strip, type CategoryType, type Change } from '../types.ts';
+import { scene } from '../penny/penny.ts';
 
 interface CategoryForm {
   icon: HTMLInputElement;
@@ -31,7 +32,7 @@ export function categoryEditor(id?: string) {
     .filter(x => x.id !== id && x.type === type && x.account_id === accountId && !(x.parent_id && data().cat.get(x.parent_id)))
     .map(x => `<option value="${esc(x.id)}" ${x.id === c?.parent_id ? 'selected' : ''}>${esc(x.icon + ' ' + x.name)}</option>`).join('');
 
-  openSheet(`<div class="sheet-head"><h3>${c ? 'Edit category' : 'New category'}${accName ? ` <span class="badge">🏦 ${esc(accName)}</span>` : ''}</h3>${closeBtn}</div>
+  openSheet(`<div class="sheet-head">${scene('category', 48)}<h3>${c ? 'Edit category' : 'New category'}${accName ? ` <span class="badge">🏦 ${esc(accName)}</span>` : ''}</h3>${closeBtn}</div>
     <div class="two"><label class="field">Icon (emoji)<input class="input" name="icon" value="${esc(c?.icon || '📦')}" maxlength="8"></label>
     <label class="field">Color<input class="input" type="color" name="color" value="${esc(safeColor(c?.color))}" style="padding:4px;height:40px"></label></div>
     <label class="field">Name<input class="input" name="name" value="${esc(c?.name || '')}" required></label>

@@ -134,7 +134,7 @@ export function lineChart(container: HTMLElement, opts: LineChartOptions) {
     }
     const every = Math.ceil(n / Math.floor(pw / 52));
     opts.labels.forEach((l, i) => { if (i % every === 0) el('text', { x: X(i), y: H - 8, 'text-anchor': 'middle' }, svg).textContent = l; });
-    el('path', { d: opts.values.map((v, i) => (i ? 'L' : 'M') + X(i) + ',' + Y(v)).join(''), class: 'line', style: `stroke:${opts.color}` }, svg);
+    el('path', { d: opts.values.map((v, i) => (i ? 'L' : 'M') + X(i) + ',' + Y(v)).join(''), class: 'line', pathLength: 1, style: `stroke:${opts.color}` }, svg);
     const cross = el('line', { y1: m.t, y2: m.t + ph, class: 'baseline', visibility: 'hidden' }, svg);
     const dot = el('circle', { r: 4.5, class: 'dot', style: `fill:${opts.color}`, visibility: 'hidden' }, svg);
     const hit = el('rect', { x: m.l, y: m.t, width: pw, height: ph, class: 'hit', tabindex: 0 }, svg);

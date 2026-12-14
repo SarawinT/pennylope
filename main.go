@@ -86,12 +86,19 @@ func main() {
 		}
 		url := "http://127.0.0.1" + portOnly(*httpAddr) + "/"
 		var s *store.Store
+		var srv *server.Server
 		start := func() (<-chan error, error) {
 			s = openStore()
-			return newServer(s).Start()
+			srv = newServer(s)
+			return srv.Start()
 		}
-		icon, _ := web.Static.ReadFile("static/icons/icon-192.png")
-		err := desktop.Run(desktop.Options{URL: url, DataDir: *dir, Icon: icon, Start: start, Hidden: *hidden})
+		show := func(route string) {
+			if srv != nil {
+				srv.Show(route)
+			}
+		}
+		icon, _ := web.Static.ReadFile("static/icons/tray.png") // monochrome, like the other panel icons
+		err := desktop.Run(desktop.Options{URL: url, DataDir: *dir, Icon: icon, Start: start, Hidden: *hidden, Show: show})
 		if s != nil {
 			s.Close()
 		}

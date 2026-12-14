@@ -23,6 +23,11 @@ export function money(minor: number, cur = 'THB', opts: MoneyOptions = {}) {
   return f.format(minor / 100);
 }
 
+/** A share count or unit price: up to `digits` decimals, trailing zeros dropped (1,234.5, 0.0817). */
+export function decimal(v: number, digits = 6) {
+  return v.toLocaleString('en-US', { maximumFractionDigits: digits });
+}
+
 /** Compact axis label: 1.5k, 2M. */
 export function short(v: number) {
   const a = Math.abs(v);

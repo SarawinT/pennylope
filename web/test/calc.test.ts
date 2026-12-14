@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { calc, hasOp } from '../src/lib/calc.ts';
+import { calc, hasOp, parseDecimal } from '../src/lib/calc.ts';
 
 test('plain numbers, with separators and currency signs', () => {
   assert.equal(calc('120'), 120);
@@ -35,4 +35,12 @@ test('hasOp tells a sum from a number', () => {
   assert.ok(hasOp('3 × 4'));
   assert.ok(!hasOp('-10'));
   assert.ok(!hasOp('1,500'));
+});
+
+test('parseDecimal keeps full precision for share counts and prices', () => {
+  assert.equal(parseDecimal('0.0817307'), 0.0817307);
+  assert.equal(parseDecimal('1,088.448'), 1088.448);
+  assert.equal(parseDecimal(' '), 0);
+  assert.ok(Number.isNaN(parseDecimal('12abc')));
+  assert.ok(Number.isNaN(parseDecimal('-3')));
 });

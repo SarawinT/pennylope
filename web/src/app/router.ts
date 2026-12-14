@@ -7,6 +7,7 @@ import { sheet } from '../components/sheet.ts';
 import { ava } from '../penny/penny.ts';
 import { thisMonth } from '../state/month.ts';
 import { ui } from '../state/ui.ts';
+import { enter, flashNew, settle } from './motion.ts';
 
 export interface View {
   html(): string;
@@ -39,6 +40,9 @@ export function render() {
   $('#fab').hidden = !!view.noFab;
   main.innerHTML = view.html();
   view.mount?.(main);
+  if (r !== lastRoute) enter(main); // a page you've just opened rises in; a data refresh doesn't move
+  else settle(main);
+  flashNew(main);
   $('#brand-ava').innerHTML = ava('hello', 34, 'var(--accent-soft)');
   scrollTo(0, y);
   lastRoute = r;

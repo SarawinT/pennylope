@@ -11,6 +11,7 @@ import { pennyCard } from '../penny/customizer.ts';
 import { monthEnd, monthStart, startDay, thisMonth } from '../state/month.ts';
 import { ui } from '../state/ui.ts';
 import { VERSION } from '../version.ts';
+import { scene } from '../penny/penny.ts';
 
 type Theme = 'system' | 'light' | 'dark';
 const THEMES: [Theme, string][] = [['system', 'System'], ['light', 'Light'], ['dark', 'Dark']];
@@ -73,7 +74,7 @@ defineView('settings', {
   noFab: true,
   html() {
     const s = db.sync, theme = localStorage.getItem('theme') || 'system';
-    return `<div class="page-head"><h1>Settings</h1>${phoneSync()}</div>
+    return `<div class="page-head">${scene('settings', 56)}<h1>Settings</h1>${phoneSync()}</div>
     <div class="grid cols-2">
       ${pennyCard()}
       <div class="card"><h2><span class="h-em">🔄</span>Sync</h2>
