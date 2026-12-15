@@ -36,7 +36,12 @@ export function render() {
   // a nav link can stand for several routes (data-route="budgets goals")
   $$<HTMLAnchorElement>('.nav a').forEach(a => a.classList.toggle('active', (a.dataset.route || '').split(' ').map(x => (x === 'dashboard' ? '' : x)).includes(r)));
   const main = $('#view');
-  const y = r === lastRoute ? scrollY : 0;
+  let y = r === lastRoute ? scrollY : 0;
+  // back from Transactions (its Back button or the browser's) to the page that opened it: same place on the page
+  if (r !== 'transactions' && ui.back) {
+    if (lastRoute === 'transactions' && ui.back.route === r) y = ui.back.y;
+    ui.back = null;
+  }
   $('#fab').hidden = !!view.noFab;
   main.innerHTML = view.html();
   view.mount?.(main);

@@ -54,7 +54,7 @@ export function briefing() {
   const rows = budgetStatus(m).filter(r => r.cur === cur);
   const risky = rows.filter(r => r.p > Math.max(0.8, frac)).slice(0, 2);
   for (const r of risky) {
-    if (!gone.has(`budget:${r.c.id}:${r.p > 1 ? 'over' : 'near'}`)) mood = 'worried';
+    if (!gone.has(`budget:${r.c.id}:${r.p > 1 ? 'over' : 'near'}`)) mood = 'shocked';
     items.push(r.p > 1
       ? { key: `budget:${r.c.id}:over`, em: '⛔', text: `${r.c.name} is over budget by ${money(r.spent - r.b.amount, r.cur)}.`, cta: budgetsLink }
       : { key: `budget:${r.c.id}:near`, em: '⚠️', text: `${r.c.name} is at ${Math.round(r.p * 100)}% of budget, with ${plural(left, 'day')} to ${payday}.`, cta: budgetsLink });
@@ -77,7 +77,7 @@ export function briefing() {
   for (const i of ins.items) {
     items.push(i);
     if (gone.has(i.key)) continue;
-    if (i.mood === 'worried' && mood !== 'happy') mood = 'worried';
+    if (i.mood === 'shocked' && mood !== 'happy') mood = 'shocked';
     if (i.mood === 'happy' && mood === 'hello') mood = 'happy';
   }
 

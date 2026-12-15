@@ -8,7 +8,7 @@ import { ui } from '../state/ui.ts';
 import { DEFAULT, normalize, OPTIONS, pennySVG, random, type Mood, type Part, type PennyConfig } from './avatar.ts';
 import { ava, penny, setPenny } from './penny.ts';
 
-const MOODS: [Mood, string][] = [['hello', 'Hello'], ['noted', 'Noted'], ['worried', 'Heads-up'], ['happy', 'Well done']];
+const MOODS: [Mood, string][] = [['hello', 'Hello'], ['noted', 'Noted'], ['shocked', 'Heads-up'], ['happy', 'Well done']];
 
 const isDirty = () => !!ui.pennyDraft && JSON.stringify(normalize(ui.pennyDraft)) !== JSON.stringify(penny());
 const stateText = (dirty: boolean) => (dirty ? 'Unsaved changes' : 'No changes yet');

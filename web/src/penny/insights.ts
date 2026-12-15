@@ -38,7 +38,7 @@ export function insights(m: string, cur: string): { items: InsightItem[]; streak
   if (cmp?.spike) {
     const s = cmp.spike;
     items.push({
-      key: `spike:${s.group}`, em: '📈', mood: 'worried',
+      key: `spike:${s.group}`, em: '📈', mood: 'shocked',
       text: `${name(s.group)} is ${Math.round(s.pct * 100)}% above usual: ${cash(s.now)} so far, against about ${cash(s.usual)} by this point in recent months.`,
       cta: `<button class="link" data-action="brief-group" data-key="${esc(s.group)}" data-from="${from}" data-to="${now}">See them</button>`,
     });

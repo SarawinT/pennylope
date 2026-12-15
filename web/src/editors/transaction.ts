@@ -81,7 +81,7 @@ export async function fileTx(rec: RowData<'transactions'>) {
   const left = rec.amount < 0 && !rec.exclude_report ? budgetLeft(rec.category_id, rec.date, 0) : null;
   if (left) {
     if (left.rest >= 0) msg += ` ${money(left.rest, cur)} left for ${left.name}${left.m === thisMonth() ? ' this month' : ` in ${monthLabel(left.m)}`}.`;
-    else { msg += ` ${left.name} is now ${money(-left.rest, cur)} over budget.`; mood = 'worried'; }
+    else { msg += ` ${left.name} is now ${money(-left.rest, cur)} over budget.`; mood = 'shocked'; }
   }
   toast(msg, { label: 'Undo', run: () => db.remove('transactions', newId) }, mood);
 }

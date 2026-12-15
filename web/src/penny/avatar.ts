@@ -1,7 +1,7 @@
 // Penny, Pennylope's secretary: a cute avatar drawn from parts the user picks in Settings.
 // The choice is stored in the synced settings table (id "penny", value = JSON), so every device shows the same Penny.
 
-export type Mood = 'hello' | 'happy' | 'worried' | 'noted';
+export type Mood = 'hello' | 'happy' | 'shocked' | 'noted';
 /** [key, label] or, for colours, [key, label, colour, rim colour]. */
 type Option = readonly [key: string, label: string, color?: string, rim?: string];
 
@@ -141,13 +141,18 @@ export function pennySVG(cfg: unknown, opts: AvatarOptions = {}): string {
   // eyes (grouped so CSS can make her blink)
   p.push('<g class="eyes">');
   if (mood === 'happy') p.push(`<path d="M40.5 71 Q46 64.5 51.5 71 M68.5 71 Q74 64.5 79.5 71" stroke="${INK}" stroke-width="${small ? 5 : 3.6}" stroke-linecap="round" fill="none"/>`);
-  else {
+  else if (mood === 'shocked') {
+    // wide-open eyes: white with a small pupil
+    if (small) p.push(`<circle cx="46" cy="69.5" r="5.6" fill="#fff" stroke="${INK}" stroke-width="2.6"/><circle cx="74" cy="69.5" r="5.6" fill="#fff" stroke="${INK}" stroke-width="2.6"/><circle cx="46" cy="69.5" r="2.4" fill="${INK}"/><circle cx="74" cy="69.5" r="2.4" fill="${INK}"/>`);
+    else p.push(`<circle cx="46" cy="69.5" r="6.4" fill="#fff" stroke="${INK}" stroke-width="2.2"/><circle cx="74" cy="69.5" r="6.4" fill="#fff" stroke="${INK}" stroke-width="2.2"/><circle cx="46" cy="70" r="2.5" fill="${INK}"/><circle cx="74" cy="70" r="2.5" fill="${INK}"/>`);
+  } else {
     const ey = mood === 'noted' ? 71.5 : 69.5, er = small ? 6 : 4.4;
     p.push(`<ellipse cx="46" cy="${ey}" rx="${er}" ry="${er * 1.1}" fill="${INK}"/><ellipse cx="74" cy="${ey}" rx="${er}" ry="${er * 1.1}" fill="${INK}"/>`);
     if (!small) p.push(`<circle cx="47.6" cy="${ey - 1.8}" r="1.5" fill="#fff"/><circle cx="75.6" cy="${ey - 1.8}" r="1.5" fill="#fff"/>`);
   }
   p.push('</g>');
-  if (mood === 'worried') p.push(`<path d="M37 56 L50 52 M83 56 L70 52" stroke="${hair}" stroke-width="3.5" stroke-linecap="round"/>`);
+  // raised brows
+  if (mood === 'shocked') p.push(`<path d="M38 52 Q44.5 46.5 51 50 M69 50 Q75.5 46.5 82 52" stroke="${hair}" stroke-width="3.5" stroke-linecap="round" fill="none"/>`);
 
   // glasses
   const gw = small ? 4 : 3;
@@ -158,7 +163,7 @@ export function pennySVG(cfg: unknown, opts: AvatarOptions = {}): string {
   p.push(`<ellipse cx="37" cy="84" rx="6" ry="3.6" fill="#FF7E95" opacity="0.5"/><ellipse cx="83" cy="84" rx="6" ry="3.6" fill="#FF7E95" opacity="0.5"/>`);
   if (!small) {
     if (mood === 'happy') p.push(`<path d="M53.5 88 Q60 97 66.5 88Z" fill="${INK}"/>`);
-    else if (mood === 'worried') p.push(`<path d="M54.5 93 Q60 88 65.5 93" stroke="${INK}" stroke-width="3" stroke-linecap="round" fill="none"/>`);
+    else if (mood === 'shocked') p.push(`<ellipse cx="60" cy="91.5" rx="3.6" ry="4.6" fill="${INK}"/>`);
     else if (mood === 'noted') p.push(`<path d="M56 91 Q60 94 64 91" stroke="${INK}" stroke-width="3" stroke-linecap="round" fill="none"/>`);
     else p.push(`<path d="M53 89 Q60 95 67 89" stroke="${INK}" stroke-width="3" stroke-linecap="round" fill="none"/>`);
   }
@@ -166,7 +171,11 @@ export function pennySVG(cfg: unknown, opts: AvatarOptions = {}): string {
   // accessories in front of the hair
   if (c.accessory === 'flower') p.push(`<g transform="translate(${c.style === 'bun' ? 76 : 86} ${c.style === 'bun' ? 26 : 34})"><circle cx="0" cy="-6" r="5" fill="#FF9EB5"/><circle cx="6" cy="0" r="5" fill="#FF9EB5"/><circle cx="0" cy="6" r="5" fill="#FF9EB5"/><circle cx="-6" cy="0" r="5" fill="#FF9EB5"/><circle cx="0" cy="0" r="3.5" fill="#FBB315"/></g>`);
   if (c.accessory === 'bow') p.push(`<g transform="translate(${accX + (c.style === 'bun' ? 0 : 2)} ${accY + (c.style === 'bun' ? 10 : 2)})"><path d="M0 0 L-12 -7 Q-15 0 -12 7Z M0 0 L12 -7 Q15 0 12 7Z" fill="#E5383B"/><circle cx="0" cy="0" r="3.5" fill="#C42A2D"/></g>`);
-  if (mood === 'worried' && !small) p.push(`<path d="M104 30 Q109 39 104 43 Q99 39 104 30Z" fill="#8EC9F0"/>`);
+  // a "!" beside her head, on the side her pencil or bow isn't
+  if (mood === 'shocked' && !small) {
+    const ex = c.style === 'bun' ? 106 : 13, lean = c.style === 'bun' ? -1.5 : 1.5;
+    p.push(`<path d="M${ex} 10 L${ex + lean} 27" stroke="#E5383B" stroke-width="5" stroke-linecap="round"/><circle cx="${ex + lean * 1.4}" cy="35" r="3" fill="#E5383B"/>`);
+  }
   if (mood === 'happy' && !small) p.push(`<path d="M12 22 L14.5 28 L20 30 L14.5 32 L12 38 L9.5 32 L4 30 L9.5 28Z M108 16 L110 21 L115 23 L110 25 L108 30 L106 25 L101 23 L106 21Z" fill="#FBB315"/>`);
 
   const label = opts.label ? `role="img" aria-label="${String(opts.label).replace(/"/g, '&quot;')}"` : 'aria-hidden="true"';
