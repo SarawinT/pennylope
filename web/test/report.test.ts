@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { average, buckets, clip, comparePeriods, csv, dailySpend, largest, movers, noSpend, periodFor, savingsRate, spanOf, sumSpan, topNote, walk, type Rec } from '../src/lib/report.ts';
+import { average, buckets, clip, comparePeriods, csv, dailySpend, largest, movers, noSpend, periodFor, savingsRate, spanOf, stepPeriod, sumSpan, topNote, walk, weekOf, type Rec } from '../src/lib/report.ts';
 
 let n = 0;
 const r = (date: string, amount: number, group = 'food', cat = group, flow = true, note = ''): Rec => ({ id: 'r' + n++, date, amount, cat, group, note, flow });
@@ -100,4 +100,24 @@ test('chart buckets and CSV quoting', () => {
   assert.deepEqual(buckets('year', '2026', 25)[0], { from: '2025-12-25', to: '2026-01-24' });
   assert.equal(buckets('month', '2026-12', 25).length, 30);
   assert.equal(csv([['a,b', 'say "hi"', 3]]), '"a,b","say ""hi""",3\n');
+});
+
+test('a week is named by its first day: Sunday by default, or Monday', () => {
+  assert.equal(weekOf('2026-12-16'), '2026-12-13'); // a Wednesday
+  assert.equal(weekOf('2026-12-13'), '2026-12-13'); // the Sunday itself
+  assert.equal(weekOf('2026-12-19'), '2026-12-13'); // Saturday ends it
+  assert.equal(weekOf('2027-01-01'), '2026-12-27'); // across a year end
+  assert.equal(weekOf('2026-12-16', 1), '2026-12-14'); // weeks from Monday
+  assert.equal(weekOf('2026-12-14', 1), '2026-12-14');
+  assert.equal(weekOf('2026-12-20', 1), '2026-12-14'); // Sunday ends a Monday week
+  assert.equal(periodFor('week', '2026-12-16', 25), '2026-12-13');
+  assert.equal(periodFor('week', '2026-12-16', 25, 1), '2026-12-14');
+  assert.deepEqual(spanOf('week', '2026-12-14', 25), { from: '2026-12-14', to: '2026-12-20' });
+  assert.equal(stepPeriod('week', '2026-12-14', -1), '2026-12-07');
+  assert.equal(stepPeriod('week', '2026-12-28', 1), '2027-01-04');
+  assert.equal(buckets('week', '2026-12-14', 25).length, 7);
+  // the previous week, never a year earlier; the average is over up to 4 weeks with data
+  assert.deepEqual(comparePeriods('week', '2026-12-14', 'prev', '2020-01-01', 25), ['2026-12-07']);
+  assert.deepEqual(comparePeriods('week', '2026-12-14', 'avg', '2020-01-01', 25), ['2026-12-07', '2026-11-30', '2026-11-23', '2026-11-16']);
+  assert.deepEqual(comparePeriods('week', '2026-12-14', 'avg', '2026-12-02', 25), ['2026-12-07', '2026-11-30']);
 });

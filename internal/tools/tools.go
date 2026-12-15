@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -110,10 +111,10 @@ func All() []Tool {
 			}), handler: getSummary},
 		{Name: "list_budgets", ReadOnly: true, Description: "Monthly budgets per category with amount spent in a month. Months follow the month start day (see get_settings); the result gives the period's from/to dates.",
 			InputSchema: obj(map[string]any{"month": str("Month YYYY-MM (default: current month)")}), handler: listBudgets},
-		{Name: "get_settings", ReadOnly: true, Description: "App settings: month_start_day (the day each budgeting month starts; with 25, 25 Nov - 24 Dec is December) and the current month's date range.",
+		{Name: "get_settings", ReadOnly: true, Description: "App settings: month_start_day (the day each budgeting month starts; with 25, 25 Nov - 24 Dec is December), week_start (sunday or monday), and the current month's and week's date ranges.",
 			InputSchema: obj(map[string]any{}), handler: getSettings},
-		{Name: "update_settings", Description: "Change app settings. month_start_day: 1-28 (1 = calendar months).",
-			InputSchema: obj(map[string]any{"month_start_day": num("Day of the month a month starts on, 1-28")}, "month_start_day"), handler: updateSettings},
+		{Name: "update_settings", Description: "Change app settings: month_start_day 1-28 (1 = calendar months) and/or week_start (sunday or monday).",
+			InputSchema: obj(map[string]any{"month_start_day": num("Day of the month a month starts on, 1-28"), "week_start": enum("The day a week starts on", "sunday", "monday")}), handler: updateSettings},
 		{Name: "set_budget", Description: "Set the monthly budget for an expense category. Amount 0 removes it.",
 			InputSchema: obj(map[string]any{"category": str("Category name or id"), "account": str("Account the category belongs to (needed if the name exists in several accounts)"), "amount": num("Monthly budget in major units")}, "category", "amount"),
 			handler:     setBudget},
@@ -821,22 +822,45 @@ func getSettings(s *store.Store, raw json.RawMessage) (any, error) {
 	d := s.MonthStartDay()
 	m := store.PeriodOf(today(), d)
 	from, to, _ := store.PeriodRange(m, d)
-	return map[string]any{"month_start_day": d, "current_month": m, "current_month_from": from, "current_month_to": to}, nil
+	w := s.WeekStartDay()
+	wfrom, wto := store.WeekRange(today(), w)
+	return map[string]any{"month_start_day": d, "current_month": m, "current_month_from": from, "current_month_to": to,
+		"week_start": weekDays[w], "current_week_from": wfrom, "current_week_to": wto}, nil
 }
+
+var weekDays = []string{"sunday", "monday"}
 
 func updateSettings(s *store.Store, raw json.RawMessage) (any, error) {
 	var a struct {
-		MonthStartDay float64 `json:"month_start_day"`
+		MonthStartDay *float64 `json:"month_start_day"`
+		WeekStart     *string  `json:"week_start"`
 	}
 	if err := decode(raw, &a); err != nil {
 		return nil, err
 	}
-	d := int(a.MonthStartDay)
-	if float64(d) != a.MonthStartDay || d < 1 || d > 28 {
-		return nil, fmt.Errorf("month_start_day must be a whole number from 1 to 28")
+	if a.MonthStartDay == nil && a.WeekStart == nil {
+		return nil, fmt.Errorf("give month_start_day or week_start")
 	}
-	if _, err := s.Put("settings", "month_start_day", map[string]any{"value": fmt.Sprint(d)}, false); err != nil {
-		return nil, err
+	w := -1
+	if a.WeekStart != nil {
+		w = slices.Index(weekDays, strings.ToLower(*a.WeekStart))
+		if w < 0 {
+			return nil, fmt.Errorf("week_start must be sunday or monday")
+		}
+	}
+	if a.MonthStartDay != nil {
+		d := int(*a.MonthStartDay)
+		if float64(d) != *a.MonthStartDay || d < 1 || d > 28 {
+			return nil, fmt.Errorf("month_start_day must be a whole number from 1 to 28")
+		}
+		if _, err := s.Put("settings", "month_start_day", map[string]any{"value": fmt.Sprint(d)}, false); err != nil {
+			return nil, err
+		}
+	}
+	if w >= 0 {
+		if _, err := s.Put("settings", "week_start_day", map[string]any{"value": fmt.Sprint(w)}, false); err != nil {
+			return nil, err
+		}
 	}
 	return getSettings(s, nil)
 }

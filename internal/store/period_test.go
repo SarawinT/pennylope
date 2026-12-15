@@ -51,3 +51,21 @@ func TestPeriods(t *testing.T) {
 		t.Fatalf("month grouping with start day 25: %v", got)
 	}
 }
+
+func TestWeekRange(t *testing.T) {
+	for _, c := range []struct {
+		date     string
+		start    int
+		from, to string
+	}{
+		{"2026-12-16", 0, "2026-12-13", "2026-12-19"}, // a Wednesday, weeks from Sunday
+		{"2026-12-13", 0, "2026-12-13", "2026-12-19"}, // the Sunday itself
+		{"2026-12-16", 1, "2026-12-14", "2026-12-20"}, // from Monday
+		{"2026-12-13", 1, "2026-12-07", "2026-12-13"}, // a Sunday ends a Monday week
+		{"2027-01-01", 0, "2026-12-27", "2027-01-02"}, // across a year end
+	} {
+		if f, to := WeekRange(c.date, c.start); f != c.from || to != c.to {
+			t.Errorf("%s from %d: %s – %s, want %s – %s", c.date, c.start, f, to, c.from, c.to)
+		}
+	}
+}

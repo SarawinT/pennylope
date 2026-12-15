@@ -1,5 +1,5 @@
-// Penny's take on a month or year statement: a few plain sentences from the numbers on the page.
-import { history, type Statement } from '../data/report.ts';
+// Penny's take on a week, month or year statement: a few plain sentences from the numbers on the page.
+import { history, periodName, type Statement } from '../data/report.ts';
 import { budgetStatus, spentFor } from '../data/totals.ts';
 import { data } from '../data/derived.ts';
 import { monthLabel, shortDate } from '../lib/dates.ts';
@@ -22,7 +22,7 @@ export function reportBrief(s: Statement) {
   const { sums: a, cmp: b, cur, mode } = s, P = penny();
   const cash = (v: number) => money(v, cur, { noCents: true });
   const name = (k: string) => data().rep.get(k)?.name || k || 'Uncategorized';
-  const what = mode === 'month' ? monthLabel(s.period) : s.period;
+  const what = periodName(mode, s.period);
   const lines: [string, string][] = [], has = s.cmpPeriods.length > 0 && (b.inc > 0 || b.exp > 0);
   const soFar = s.days ? ` so far (${s.days} day${s.days === 1 ? '' : 's'} in)` : '';
   let mood: Mood = 'noted';
@@ -46,15 +46,15 @@ export function reportBrief(s: Statement) {
     }
 
     // where this period stands against earlier ones
-    const past = history(s, mode === 'year' ? 30 : 12);
+    const past = history(s, mode === 'year' ? 30 : mode === 'month' ? 12 : 8);
     if (!s.days && past.length >= 2) {
       if (a.net < 0) {
         const lastRed = [...past].reverse().find(x => x.net < 0);
-        if (!lastRed) lines.push(['📉', `The first ${mode} in the red in your records${mode === 'year' ? ` (since ${past[0].period})` : ` of the last ${past.length + 1} months`}.`]);
+        if (!lastRed) lines.push(['📉', `The first ${mode} in the red in your records${mode === 'year' ? ` (since ${past[0].period})` : ` of the last ${past.length + 1} ${mode}s`}.`]);
         else if (lastRed.period === past[past.length - 1].period) lines.push(['📉', `A second ${mode} in a row in the red.`]);
-        else lines.push(['📉', `The first ${mode} in the red since ${mode === 'year' ? lastRed.period : monthLabel(lastRed.period)}.`]);
+        else lines.push(['📉', `The first ${mode} in the red since ${mode === 'month' ? monthLabel(lastRed.period) : periodName(mode, lastRed.period).replace(/^Week/, 'the week')}.`]);
       } else if (past.every(x => x.net < a.net)) {
-        lines.push(['🏆', mode === 'year' ? 'Your best year for saving yet.' : `Your best month for saving in the last ${past.length + 1}.`]);
+        lines.push(['🏆', mode === 'year' ? 'Your best year for saving yet.' : `Your best ${mode} for saving in the last ${past.length + 1}.`]);
         mood = 'happy';
       }
     }
@@ -75,7 +75,7 @@ export function reportBrief(s: Statement) {
     if (mode === 'month') {
       const rows = budgetStatus(s.period), over = rows.filter(r => r.spent > r.b.amount);
       if (rows.length) lines.push(['🎯', over.length ? `${over.map(r => `${esc(r.c.name)} went over by ${money(r.spent - r.b.amount, r.cur, { noCents: true })}`).join('; ')}.` : `All ${rows.length} budget${rows.length === 1 ? '' : 's'} stayed within ${rows.length === 1 ? 'its limit' : 'their limits'}.`]);
-    } else {
+    } else if (mode === 'year') {
       const months = Array.from({ length: 12 }, (_, i) => `${s.period}-${String(i + 1).padStart(2, '0')}`).filter(m => m <= thisMonth());
       const worst = budgetStatus(thisMonth()).map(r => ({ r, over: months.filter(m => spentFor(r.b, m) > r.b.amount).length })).sort((x, y) => y.over - x.over)[0];
       if (worst) lines.push(['🎯', worst.over ? `${esc(worst.r.c.name)} went over its budget in ${worst.over} of ${months.length} months.` : `Every budget stayed within its limit each month.`]);

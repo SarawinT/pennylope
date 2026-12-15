@@ -72,8 +72,8 @@ and a built-in MCP server so Claude can answer questions about your money.
 - Income vs expense per day or per month, spending and income **by group or category** as bars, a donut or a
   table, plus **balance over time**.
 - Presets (this month, last month, 3 or 12 months, this year…) or a custom range. Click a category to drill in.
-- **Month and year statements**: step through months or years and compare each with the one before, the same month
-  last year or an average. Penny's summary, totals with their change, cash flow, a start-to-end balance walk, a
+- **Week, month and year statements**: step through weeks (from Sunday or Monday, as you choose), months or years and compare each with
+  the one before, the same month last year or an average. Penny's summary, totals with their change, cash flow, a start-to-end balance walk, a
   category × month heatmap (year) or spending calendar and pace (month), what changed most, budgets, the largest
   transactions and records. Export as CSV or print to PDF.
 - **Payday months:** pick the day your month starts (e.g. the 25th). Every page, budget and report follows it.

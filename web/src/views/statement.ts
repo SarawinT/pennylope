@@ -1,11 +1,11 @@
-// Reports → Month / Year: a statement for one period, compared with an earlier one. Penny's take, the totals
-// with their change, cash flow, the balance walk, a heatmap (year) or calendar (month), what changed most,
+// Reports → Week / Month / Year: a statement for one period, compared with an earlier one. Penny's take, the totals
+// with their change, cash flow, the balance walk, a heatmap (year), calendar (month) or pace (month, week), what changed most,
 // every category side by side, budgets, the largest transactions and the period's records.
 import { onChange, onClick } from '../app/actions.ts';
 import { render } from '../app/router.ts';
 import { barChart, lineChart, sparkline, waterfallChart, type WaterfallStep } from '../components/charts.ts';
 import { budgetRows, txRow } from '../components/fragments.ts';
-import { statement, statementPeriod, type Statement } from '../data/report.ts';
+import { periodName, statement, statementPeriod, type Statement } from '../data/report.ts';
 import { data } from '../data/derived.ts';
 import { budgetStatus, spentFor } from '../data/totals.ts';
 import { addDays, dayLabel, monthLabel, parseDay, shortDate, today, weekdayDate } from '../lib/dates.ts';
@@ -13,7 +13,7 @@ import { $, esc, safeColor } from '../lib/dom.ts';
 import { money, short } from '../lib/money.ts';
 import { change, csv, largest, movers, savingsRate, spanOf, stepPeriod, topNote, type Mode, type Sums } from '../lib/report.ts';
 import { reportBrief } from '../penny/report-summary.ts';
-import { startDay, thisMonth } from '../state/month.ts';
+import { monthOf, startDay, thisMonth, weekStart } from '../state/month.ts';
 import { scope } from '../state/scope.ts';
 import { showTxRange, ui } from '../state/ui.ts';
 
@@ -23,6 +23,8 @@ type Kind = 'inc' | 'exp';
 
 const cash = (v: number, cur: string) => money(v, cur, { noCents: true });
 const pctText = (p: number | null) => (p === null ? '' : `${p > 0 ? '+' : p < 0 ? '−' : ''}${Math.abs(Math.round(p * 100))}%`);
+/** "the week before" → "The week before", for headings and legends. */
+const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 const name = (k: string) => data().rep.get(k)?.name || (k ? k : 'Uncategorized');
 const iconOf = (k: string) => data().rep.get(k)?.icon || '❔';
 const colorOf = (k: string) => safeColor(data().rep.get(k)?.color);
@@ -71,13 +73,13 @@ function kpis(s: Statement) {
   const { sums: a, cmp: b, cur, mode } = s, rate = savingsRate(a), rateB = savingsRate(b), has = s.cmpPeriods.length > 0;
   const vs = has ? ` <span class="muted">vs ${esc(s.cmpLabel)}</span>` : '';
   const t = s.trend, spark = (f: (x: Sums & { net: number }) => number, color: string, label: string) => sparkline(t.map(f), color, label);
-  const trendName = mode === 'month' ? 'last 12 months' : 'month by month';
+  const trendName = mode === 'week' ? 'last 12 weeks' : mode === 'month' ? 'last 12 months' : 'month by month';
   const months = mode === 'year' ? Math.max(1, s.trend.length) : 1, perDay = Math.max(1, s.days ?? (Math.round((parseDay(s.span.to).getTime() - parseDay(s.span.from).getTime()) / 864e5) + 1));
   if (s.byCat) {
     const kind: Kind = a.inc > a.exp ? 'inc' : 'exp', v = a[kind];
     return `<div class="grid cols-4 st-kpis">
       ${kpi(kind === 'inc' ? 'Received' : 'Spent', kind === 'inc' ? '📥' : '📤', kind === 'inc' ? 't-inc' : 't-exp', money(v, cur), kind, (has ? delta(v, b[kind], kind === 'inc') : '') + vs, spark(x => x[kind], kind === 'inc' ? 'var(--series-1)' : 'var(--series-2)', `${kind === 'inc' ? 'Income' : 'Spending'}, ${trendName}`))}
-      ${kpi(has ? `${s.cmpLabel}` : 'Compared', '⚖️', 't-acc', has ? money(b[kind], cur) : '–', '', has ? `${money(v - b[kind], cur, { sign: true })} difference` : '', '')}
+      ${kpi(has ? cap(s.cmpLabel) : 'Compared', '⚖️', 't-acc', has ? money(b[kind], cur) : '–', '', has ? `${money(v - b[kind], cur, { sign: true })} difference` : '', '')}
       ${kpi(mode === 'year' ? 'Per month' : 'Per day', '📅', 't-acc', money(Math.round(v / (mode === 'year' ? months : perDay)), cur), '', mode === 'year' ? `over ${months} month${months === 1 ? '' : 's'}` : `over ${perDay} day${perDay === 1 ? '' : 's'}`, '')}
       ${kpi('Transactions', '🧾', 't-acc', String(a.n), '', a.n ? `${money(Math.round(v / a.n), cur)} on average` : '', '')}
     </div>`;
@@ -94,14 +96,14 @@ function kpis(s: Statement) {
 function cashFlowCard(s: Statement) {
   const per = s.mode === 'year' ? 'per month' : 'per day';
   return `<div class="card span-2"><h2><span class="h-em">📊</span>Cash flow <span class="muted small" style="font-weight:500">· ${per}</span></h2>
-    <div class="legend"><span><i style="background:var(--series-1)"></i>Income</span><span><i style="background:var(--series-2)"></i>Expense</span>${s.mode === 'year' && !s.byCat ? '<span><i style="background:var(--accent);height:3px"></i>Net</span>' : ''}${s.mode === 'year' && s.cmpPeriods.length ? `<span><i class="ghost-key"></i>${esc(s.cmpLabel)}</span>` : ''}</div>
+    <div class="legend"><span><i style="background:var(--series-1)"></i>Income</span><span><i style="background:var(--series-2)"></i>Expense</span>${s.mode === 'year' && !s.byCat ? '<span><i style="background:var(--accent);height:3px"></i>Net</span>' : ''}${s.mode !== 'month' && s.cmpPeriods.length ? `<span><i class="ghost-key"></i>${esc(cap(s.cmpLabel))}</span>` : ''}</div>
     <div class="chart" id="st-flow"></div></div>`;
 }
 
-/** Month: spending added up day by day, against the compared month(s). */
+/** Month or week: spending added up day by day, against the compared one(s). */
 function paceCard(s: Statement) {
   return `<div class="card"><h2><span class="h-em">🏃</span>Spending pace</h2>
-    <div class="legend"><span><i style="background:var(--series-2);height:3px"></i>${esc(monthLabel(s.period, true))}</span>${s.cmpPeriods.length ? `<span><i class="ghost-key"></i>${esc(s.cmpLabel)}</span>` : ''}</div>
+    <div class="legend"><span><i style="background:var(--series-2);height:3px"></i>${esc(periodName(s.mode, s.period, true))}</span>${s.cmpPeriods.length ? `<span><i class="ghost-key"></i>${esc(cap(s.cmpLabel))}</span>` : ''}</div>
     <div class="chart" id="st-pace"></div>
     ${s.cmpPeriods.length ? `<p class="muted small" style="margin:8px 0 0">${(() => { const i = s.days ? s.days - 1 : s.buckets.length - 1, now = cumulative(s.exp)[i] ?? 0, then = cumulative(s.ghostExp)[i] ?? 0, p = change(now, then);
       return p === null ? '' : `${esc(s.days ? `Day ${s.days}: ` : '')}${esc(cash(now, s.cur))} against ${esc(cash(then, s.cur))}, ${Math.abs(p) < 0.03 ? 'about the same' : `${Math.abs(Math.round(p * 100))}% ${p > 0 ? 'more' : 'less'}`}.`; })()}</p>` : ''}</div>`;
@@ -172,7 +174,8 @@ function heatmapCard(s: Statement, kind: Kind) {
 // calendar: each day of the month shaded by what was spent
 function calendarCard(s: Statement) {
   const { span, daily, cur } = s, now = today(), max = Math.max(1, ...daily.values());
-  const lead = (parseDay(span.from).getDay() + 6) % 7, cells: string[] = [];
+  const ws = weekStart(), lead = (parseDay(span.from).getDay() - ws + 7) % 7, cells: string[] = [];
+  const names = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'], heads = [...names.slice(ws), ...names.slice(0, ws)];
   for (let i = 0; i < lead; i++) cells.push('<span class="cal-day pad"></span>');
   for (let d = span.from; d <= span.to; d = addDays(d, 1)) {
     const v = daily.get(d) || 0, future = d > now;
@@ -181,7 +184,7 @@ function calendarCard(s: Statement) {
   }
   const ns = s.noSpend;
   return `<div class="card"><h2><span class="h-em">🗓</span>Daily spending</h2>
-    <div class="cal">${['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map(w => `<span class="cal-w">${w}</span>`).join('')}${cells.join('')}</div>
+    <div class="cal">${heads.map(w => `<span class="cal-w">${w}</span>`).join('')}${cells.join('')}</div>
     <p class="muted small" style="margin:10px 0 0">🌱 ${ns.days} ${s.byCat ? `day${ns.days === 1 ? '' : 's'} without any` : `no-spend day${ns.days === 1 ? '' : 's'}`}${ns.longest.days > 1 ? ` · longest run ${ns.longest.days} days` : ''}${ns.gaps.length && !s.byCat ? ` · nothing logged for ${ns.gaps[0].days} days in a row` : ''}. Darker is more.</p></div>`;
 }
 
@@ -214,14 +217,18 @@ function tableCard(s: Statement, kind: Kind) {
     return tr(r, false, '', sub) + (ui.expanded.has(r.k) && sub.length > 1 ? sub.map(x => rowData(x, true)).sort((a, b) => b.a - a.a).map(x => tr(x, true, x.k === r.k ? `${name(r.k)} (other)` : '')).join('') : '');
   }).join('');
   return `<div class="card span-2"><h2><span class="h-em">📋</span>${s.byCat ? 'Categories' : 'Groups'} side by side<span class="spacer"></span>${kindSeg(kind)}</h2>
-    ${keys.length ? `<div class="hm-wrap"><table class="data st-table"><thead><tr>${head('name', s.byCat ? 'Category' : 'Group', '')}${head('now', s.mode === 'month' ? monthLabel(s.period, true) : s.period)}${has ? head('before', s.cmpLabel) + head('delta', 'Change') + head('pct', '%', 'r hide-narrow') : ''}${head('share', 'Share', 'r hide-narrow')}${head('n', '#', 'r hide-narrow')}</tr></thead>
+    ${keys.length ? `<div class="hm-wrap"><table class="data st-table"><thead><tr>${head('name', s.byCat ? 'Category' : 'Group', '')}${head('now', periodName(s.mode, s.period, true))}${has ? head('before', cap(s.cmpLabel)) + head('delta', 'Change') + head('pct', '%', 'r hide-narrow') : ''}${head('share', 'Share', 'r hide-narrow')}${head('n', '#', 'r hide-narrow')}</tr></thead>
     <tbody>${body}</tbody><tfoot><tr><td><b>Total</b></td><td class="r num"><b>${money(s.sums[kind], cur, { noCents: true })}</b></td>${has ? `<td class="r num muted">${money(s.cmp[kind], cur, { noCents: true })}</td><td class="r num">${money(s.sums[kind] - s.cmp[kind], cur, { sign: true, noCents: true })}</td><td class="r num hide-narrow">${pctText(change(s.sums[kind], s.cmp[kind]))}</td>` : ''}<td class="r hide-narrow">100%</td><td class="r num muted hide-narrow">${kind === 'exp' ? s.sums.ne : s.sums.ni}</td></tr></tfoot></table></div>` : '<div class="empty">Nothing here yet</div>'}
-    ${s.days && has ? `<p class="muted small" style="margin:8px 0 0">${s.mode === 'month' ? 'This month' : 'This year'} so far (${s.days} day${s.days === 1 ? '' : 's'}) against all of ${esc(s.cmpLabel)}.</p>` : ''}</div>`;
+    ${s.days && has ? `<p class="muted small" style="margin:8px 0 0">This ${s.mode} so far (${s.days} day${s.days === 1 ? '' : 's'}) against all of ${esc(s.cmpLabel)}.</p>` : ''}</div>`;
 }
 
 function budgetsCard(s: Statement) {
   if (s.byCat || !data().budgets.length) return '';
   if (s.mode === 'month') return `<div class="card"><h2><span class="h-em">🎯</span>Budgets<span class="spacer"></span><a href="#/budgets">All</a></h2>${budgetRows(s.period)}</div>`;
+  if (s.mode === 'week') { // the budgeting month the week ends in (or today's, while it runs)
+    const m = monthOf(s.now.to);
+    return `<div class="card"><h2><span class="h-em">🎯</span>Budgets <span class="muted small" style="font-weight:500">· ${esc(monthLabel(m))}</span><span class="spacer"></span><a href="#/budgets">All</a></h2>${budgetRows(m)}</div>`;
+  }
   // the year: each budget's months, over or within its limit (today's limit, budgets keep no history)
   const cur0 = thisMonth(), months = s.buckets.map((_, i) => `${s.period}-${String(i + 1).padStart(2, '0')}`).filter(m => m <= cur0);
   const rows = budgetStatus(cur0).map(({ b, c, cur }) => {
@@ -260,7 +267,7 @@ function recordsCard(s: Statement) {
     const wd = [0, 0, 0, 0, 0, 0, 0];
     for (const [d, v] of s.daily) wd[parseDay(d).getDay()] += v;
     const w = wd.indexOf(Math.max(...wd));
-    if (wd[w] > 0) items.push(['📆', 'Spendiest weekday', `${['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'][w]} · ${cash(wd[w], cur)}`]);
+    if (s.mode === 'month' && wd[w] > 0) items.push(['📆', 'Spendiest weekday', `${['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'][w]} · ${cash(wd[w], cur)}`]);
   }
   const ns = s.noSpend;
   if (!s.byCat) items.push(['🌱', 'No-spend days', `${ns.days}${ns.longest.days > 1 ? ` · longest run ${ns.longest.days} (${shortDate(ns.longest.from)} → ${shortDate(ns.longest.to)})` : ''}`]);
@@ -274,15 +281,16 @@ function recordsCard(s: Statement) {
 // ---- the page ---------------------------------------------------------------------------------
 
 const CMPS: Record<Mode, [string, string][]> = {
+  week: [['prev', 'Previous week'], ['avg', '4-week average']],
   month: [['prev', 'Previous month'], ['yoy', 'Same month last year'], ['avg', '12-month average']],
   year: [['prev', 'Previous year'], ['avg', 'Average of earlier years']],
 };
 
 /** The toolbar's period stepper and compare picker. */
 export function statementTools(mode: Mode) {
-  const p = statementPeriod(mode), sp = spanOf(mode, p, startDay()), cmp = mode === 'year' && ui.report.cmp === 'yoy' ? 'prev' : ui.report.cmp;
+  const p = statementPeriod(mode), sp = spanOf(mode, p, startDay()), cmp = mode !== 'month' && ui.report.cmp === 'yoy' ? 'prev' : ui.report.cmp;
   return `<div class="month-nav"><button class="btn icon" data-action="st-step" data-step="-1" aria-label="Previous ${mode}"><svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></button>
-    <span class="label">${esc(mode === 'month' ? monthLabel(p) : p)}<span class="range">${esc(shortDate(sp.from))} – ${esc(shortDate(sp.to))}</span></span>
+    <span class="label">${esc(periodName(mode, p))}<span class="range">${esc(shortDate(sp.from))} – ${esc(shortDate(sp.to))}</span></span>
     <button class="btn icon" data-action="st-step" data-step="1" aria-label="Next ${mode}"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button></div>
     <select class="input" data-action="st-cmp" aria-label="Compare with">${CMPS[mode].map(([k, l]) => `<option value="${k}" ${cmp === k ? 'selected' : ''}>vs ${l}</option>`).join('')}</select>`;
 }
@@ -298,38 +306,40 @@ const pairs = (cards: string[]) => {
 
 export function statementHtml(mode: Mode, cats: Set<string> | null) {
   const s = statement(mode, cats), kind: Kind = s.byCat && s.sums.inc > s.sums.exp ? 'inc' : ui.report.kind;
-  const title = mode === 'month' ? monthLabel(s.period) : s.period;
+  const title = periodName(mode, s.period);
   return `<h2 class="print-only">${esc(title)} · ${esc(data().acc.get(scope())?.name || '')}</h2>
     ${reportBrief(s)}
     ${kpis(s)}
     <div class="grid cols-2">
       ${cashFlowCard(s)}
       ${walkCard(s)}
-      ${mode === 'year' ? heatmapCard(s, kind) : pairs([calendarCard(s), paceCard(s)])}
-      ${pairs([moversCard(s, kind), recordsCard(s)])}
+      ${mode === 'year' ? heatmapCard(s, kind) : mode === 'month' ? pairs([calendarCard(s), paceCard(s)]) : ''}
+      ${pairs(mode === 'week' ? [paceCard(s), moversCard(s, kind)] : [moversCard(s, kind), recordsCard(s)])}
       ${tableCard(s, kind)}
-      ${pairs([budgetsCard(s), largestCard(s, kind)])}
+      ${pairs([budgetsCard(s), largestCard(s, kind), mode === 'week' ? recordsCard(s) : ''])}
     </div>`;
 }
 
 export function statementMount(root: HTMLElement, mode: Mode, cats: Set<string> | null) {
   const s = statement(mode, cats), cur = s.cur, format = (v: number) => money(v, cur), axis = (v: number) => short(v / 100);
-  const labels = s.mode === 'year' ? s.buckets.map((_, i) => monthLabel(`${s.period}-${String(i + 1).padStart(2, '0')}`, true).split(' ')[0]) : s.buckets.map(b => String(+b.from.slice(8)));
+  const labels = s.mode === 'year' ? s.buckets.map((_, i) => monthLabel(`${s.period}-${String(i + 1).padStart(2, '0')}`, true).split(' ')[0])
+    : s.mode === 'week' ? s.buckets.map(b => `${parseDay(b.from).toLocaleDateString('en-US', { weekday: 'short' })} ${+b.from.slice(8)}`)
+    : s.buckets.map(b => String(+b.from.slice(8)));
   const tips = s.mode === 'year' ? s.buckets.map((b, i) => `${monthLabel(`${s.period}-${String(i + 1).padStart(2, '0')}`)} · ${shortDate(b.from)} – ${shortDate(b.to)}`) : s.buckets.map(b => dayLabel(b.from));
   const has = s.cmpPeriods.length > 0, future = (i: number) => s.buckets[i].from > today();
   ui.cleanup.push(barChart($('#st-flow', root), {
     title: 'Income and expense', labels, tipTitles: tips, format, short: axis,
     series: [{ name: 'Income', color: 'var(--series-1)', values: s.inc }, { name: 'Expense', color: 'var(--series-2)', values: s.exp }],
-    ghost: has && s.mode === 'year' ? { name: s.cmpLabel, values: [s.ghostInc, s.ghostExp] } : undefined,
+    ghost: has && s.mode !== 'month' ? { name: s.cmpLabel, values: [s.ghostInc, s.ghostExp] } : undefined,
     // net only where the bucket has started (a running year's later months would show a flat zero)
-    line: s.byCat || s.mode === 'month' ? undefined : { name: 'Net', color: 'var(--accent)', values: s.inc.filter((_, i) => !future(i)).map((v, i) => v - s.exp[i]) },
+    line: s.byCat || s.mode !== 'year' ? undefined : { name: 'Net', color: 'var(--accent)', values: s.inc.filter((_, i) => !future(i)).map((v, i) => v - s.exp[i]) },
     onClick: i => showTxRange(s.buckets[i].from, s.buckets[i].to, { category: ui.report.category, exactCat: ui.report.exactCat }),
   }));
   const pace = root.querySelector<HTMLElement>('#st-pace');
   if (pace) {
     const started = s.buckets.filter((_, i) => !future(i)).length;
     ui.cleanup.push(lineChart(pace, {
-      title: 'Spending pace', labels, tipTitles: tips, format, short: axis, name: monthLabel(s.period, true), color: 'var(--series-2)',
+      title: 'Spending pace', labels, tipTitles: tips, format, short: axis, name: periodName(s.mode, s.period, true), color: 'var(--series-2)',
       values: cumulative(s.exp).slice(0, started), compare: has ? { name: s.cmpLabel, values: cumulative(s.ghostExp) } : undefined,
     }));
   }
@@ -337,7 +347,7 @@ export function statementMount(root: HTMLElement, mode: Mode, cats: Set<string> 
   if (w) ui.cleanup.push(waterfallChart(w, { title: 'Balance from start to end', steps: walkSteps(s), format, short: axis }));
 }
 
-/** The CSV download: year → each group and category per month; month → this month against the compared one. */
+/** The CSV download: year → each group and category per month; month or week → it against the compared one. */
 function exportCsv() {
   const mode = ui.report.mode as Mode, s = statement(mode, lastCats), { kidKeys } = data();
   const rows: (string | number)[][] = [], amt = (v: number) => (v / 100).toFixed(2);
@@ -356,7 +366,7 @@ function exportCsv() {
     }
   }
   const blob = new Blob([csv(rows)], { type: 'text/csv' }), u = URL.createObjectURL(blob), a = document.createElement('a');
-  a.href = u; a.download = `pennylope-${s.period}${s.byCat ? '-' + ui.report.category.replace(/[^\w-]+/g, '_') : ''}.csv`; a.click();
+  a.href = u; a.download = `pennylope-${mode === 'week' ? 'week-' : ''}${s.period}${s.byCat ? '-' + ui.report.category.replace(/[^\w-]+/g, '_') : ''}.csv`; a.click();
   setTimeout(() => URL.revokeObjectURL(u), 1000);
 }
 
@@ -367,8 +377,8 @@ export function statementRange(): [string, string] { const s = statement(ui.repo
 export const noteCats = (c: Set<string> | null) => { lastCats = c; };
 
 onClick('st-step', el => {
-  const mode = ui.report.mode as Mode, k = mode === 'month' ? 'month' : 'year';
-  ui.report[k] = stepPeriod(mode, statementPeriod(mode), +el.dataset.step!);
+  const mode = ui.report.mode as Mode;
+  ui.report[mode] = stepPeriod(mode, statementPeriod(mode), +el.dataset.step!);
   render();
 });
 onChange('st-cmp', el => { ui.report.cmp = el.value as typeof ui.report.cmp; render(); });

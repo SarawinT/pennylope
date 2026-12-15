@@ -18,9 +18,9 @@ import { scene } from '../penny/penny.ts';
 import { portfolioHtml, portfolioMount } from './portfolio.ts';
 import { exportButtons, noteCats, statementHtml, statementMount, statementRange, statementTools } from './statement.ts';
 
-// Explore any range, or step through month and year statements; the choice is kept across restarts.
+// Explore any range, or step through week, month and year statements; the choice is kept across restarts.
 const MODE_KEY = 'reportMode';
-const MODES: [ReportMode, string][] = [['explore', 'Explore'], ['month', 'Month'], ['year', 'Year']];
+const MODES: [ReportMode, string][] = [['explore', 'Explore'], ['week', 'Week'], ['month', 'Month'], ['year', 'Year']];
 ui.report.mode = (MODES.find(([m]) => m === localStorage.getItem(MODE_KEY))?.[0]) || 'explore';
 const modeSeg = () => `<div class="seg" role="group" aria-label="Report">${MODES.map(([m, l]) => `<button data-action="report-mode" data-mode="${m}" class="${ui.report.mode === m ? 'on' : ''}" aria-pressed="${ui.report.mode === m}">${l}</button>`).join('')}</div>`;
 const catPicker = () => `<select class="input" data-action="report-cat" data-clearable aria-label="Category"><option value="">All categories</option>${keyOptions(ui.report.category, scope())}</select>`;

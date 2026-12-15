@@ -1,11 +1,11 @@
-// The month or year statement on Reports, worked out from this device's copy of the scoped account's history
+// The week, month or year statement on Reports, worked out from this device's copy of the scoped account's history
 // (the maths is in lib/report.ts). Built once per data version and choice, since the page and its charts share it.
-import { addMonths, monthLabel, today } from '../lib/dates.ts';
+import { addMonths, monthLabel, shortDate, today } from '../lib/dates.ts';
 import {
-  average, buckets, clip, comparePeriods, dailySpend, monthsOf, noSpend, spanOf, stepPeriod, sumSpan, walk,
+  average, buckets, clip, comparePeriods, dailySpend, monthsOf, noSpend, spanOf, stepPeriod, sumSpan, walk, weekOf,
   type Cmp, type Mode, type PeriodSums, type Rec, type Span, type Walk,
 } from '../lib/report.ts';
-import { startDay, thisMonth } from '../state/month.ts';
+import { startDay, thisMonth, weekStart } from '../state/month.ts';
 import { currency, scope } from '../state/scope.ts';
 import { ui } from '../state/ui.ts';
 import * as db from './db.ts';
@@ -29,7 +29,7 @@ export interface Statement {
   cmpLabel: string;
   sums: PeriodSums;
   cmp: PeriodSums;
-  /** Chart buckets (months of a year, days of a month) with their income and expense, and the compared average per bucket. */
+  /** Chart buckets (months of a year, days of a month or week) with their income and expense, and the compared average per bucket. */
   buckets: Span[];
   inc: number[];
   exp: number[];
@@ -40,17 +40,22 @@ export interface Statement {
   walk: Walk;
   daily: Map<string, number>;
   noSpend: ReturnType<typeof noSpend>;
-  /** Trend for the stat cards: the 12 months up to this one, or the year's months. */
+  /** Trend for the stat cards: the 12 weeks or months up to this one, or the year's months. */
   trend: PeriodSums[];
 }
 
-/** The statement's period: the chosen one, else the current month or year. */
-export const statementPeriod = (mode: Mode) => mode === 'month' ? (ui.report.month || thisMonth()) : (ui.report.year || thisMonth().slice(0, 4));
+/** The statement's period: the chosen one, else the current week, month or year. */
+export const statementPeriod = (mode: Mode) =>
+  mode === 'week' ? weekOf(ui.report.week || today(), weekStart()) : mode === 'month' ? (ui.report.month || thisMonth()) : (ui.report.year || thisMonth().slice(0, 4));
+
+/** "Week of 2026-12-14", "December 2026", "2026"; short: "Wk 12-14", "Dec 26", "2026". */
+export const periodName = (mode: Mode, period: string, short = false) =>
+  mode === 'week' ? (short ? `Wk ${period.slice(5)}` : `Week of ${shortDate(period)}`) : mode === 'month' ? monthLabel(period, short) : period;
 
 export function cmpLabel(mode: Mode, cmp: Cmp, periods: string[]) {
   if (!periods.length) return 'nothing earlier';
-  if (cmp === 'avg') return mode === 'month' ? `${periods.length}-month average` : `${periods.length}-year average`;
-  return mode === 'month' ? monthLabel(periods[0]) : periods[0];
+  if (cmp === 'avg') return `${periods.length}-${mode} average`;
+  return mode === 'week' ? 'the week before' : mode === 'month' ? monthLabel(periods[0]) : periods[0];
 }
 
 /** Every transaction of the scoped account, oldest first; flow says if it counts as income or expense here. */
@@ -70,7 +75,7 @@ let memoKey = '', memo: Statement;
 /** The statement Reports shows, or (with `at`) one for a given period and comparison, e.g. Penny's recap of last month. */
 export function statement(mode: Mode, cats: Set<string> | null, at?: { period: string; cmp: Cmp }): Statement {
   const want = at?.cmp ?? ui.report.cmp;
-  const period = at?.period ?? statementPeriod(mode), cmp = mode === 'year' && want === 'yoy' ? 'prev' : want, sd = startDay(), day = today();
+  const period = at?.period ?? statementPeriod(mode), cmp = mode !== 'month' && want === 'yoy' ? 'prev' : want, sd = startDay(), day = today();
   const key = [db.getVersion(), mode, period, cmp, scope(), cats ? [...cats].sort().join() : '', sd, day].join('|');
   if (key === memoKey) return memo;
 
@@ -88,8 +93,8 @@ export function statement(mode: Mode, cats: Set<string> | null, at?: { period: s
   const bs = buckets(mode, period, sd), cmpBuckets = cmpPeriods.map(p => buckets(mode, p, sd));
   const ghost = (m: Map<string, number>) => bs.map((_, i) => { const xs = cmpBuckets.map(b => b[i]).filter(Boolean); return xs.length ? xs.reduce((s, b) => s + sumDays(m, b), 0) / xs.length : 0; });
 
-  const trendMonths = mode === 'month' ? Array.from({ length: 12 }, (_, i) => addMonths(period, i - 11)) : monthsOf(mode, period);
-  const monthSpan = (m: string) => spanOf('month', m, sd);
+  const trendSpans = mode === 'week' ? Array.from({ length: 12 }, (_, i) => spanOf('week', stepPeriod('week', period, i - 11), sd))
+    : (mode === 'month' ? Array.from({ length: 12 }, (_, i) => addMonths(period, i - 11)) : monthsOf(mode, period)).map(m => spanOf('month', m, sd));
   const daily = dailySpend(recs, span);
 
   memo = {
@@ -98,7 +103,7 @@ export function statement(mode: Mode, cats: Set<string> | null, at?: { period: s
     buckets: bs, inc: bs.map(b => sumDays(dayInc, b)), exp: bs.map(b => sumDays(dayExp, b)), ghostInc: ghost(dayInc), ghostExp: ghost(dayExp),
     monthSums: mode === 'year' ? bs.map(b => sumSpan(recs, b)) : [],
     walk: walk(recs, c.span), daily, noSpend: noSpend(daily, span, day),
-    trend: trendMonths.filter(m => monthSpan(m).from <= day && monthSpan(m).to >= first).map(m => sumSpan(recs, monthSpan(m))),
+    trend: trendSpans.filter(t => t.from <= day && t.to >= first).map(t => sumSpan(recs, t)),
   };
   memoKey = key;
   return memo;

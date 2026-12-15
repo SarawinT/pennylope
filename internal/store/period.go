@@ -13,6 +13,26 @@ func (s *Store) MonthStartDay() int {
 	return ClampStartDay(v)
 }
 
+// WeekStartDay is the weekday a week starts on: 0 Sunday (the default) or 1 Monday.
+func (s *Store) WeekStartDay() int {
+	var v string
+	s.db.QueryRow(`SELECT value FROM settings WHERE id='week_start_day' AND deleted=0`).Scan(&v)
+	if v == "1" {
+		return 1
+	}
+	return 0
+}
+
+// WeekRange returns the first and last date of the week holding date (YYYY-MM-DD), starting on weekday startDay.
+func WeekRange(date string, startDay int) (from, to string) {
+	t, err := time.Parse("2006-01-02", date)
+	if err != nil {
+		return date, date
+	}
+	start := t.AddDate(0, 0, -((int(t.Weekday()) - startDay + 7) % 7))
+	return start.Format("2006-01-02"), start.AddDate(0, 0, 6).Format("2006-01-02")
+}
+
 // ClampStartDay parses a start day, falling back to 1 and limiting it to 1-28.
 func ClampStartDay(v string) int {
 	d, err := strconv.Atoi(v)
