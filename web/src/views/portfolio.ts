@@ -11,7 +11,7 @@ import { monthLabel, shortDate, today } from '../lib/dates.ts';
 import { esc } from '../lib/dom.ts';
 import { decimal, money, short } from '../lib/money.ts';
 import { monthEnd, monthsBetween } from '../state/month.ts';
-import { ui } from '../state/ui.ts';
+import { ui, openTransactions } from '../state/ui.ts';
 
 const txsOf = (accountId: string) => data().txs.filter(t => t.account_id === accountId);
 /** A short tag for the symbol's bar: letters and digits only, up to 4. */
@@ -224,6 +224,6 @@ onClick('port-view', el => { localStorage.setItem(VIEW_KEY, el.dataset.view || '
 /** A holding: its trades on Transactions. */
 onClick('port-symbol', el => {
   Object.assign(ui.tx, { mode: 'all', q: '', category: '', exactCat: false, type: '', limit: 200, symbol: el.dataset.symbol || '' });
-  location.hash = '#/transactions';
+  openTransactions();
 });
 

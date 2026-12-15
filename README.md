@@ -72,6 +72,10 @@ and a built-in MCP server so Claude can answer questions about your money.
 - Income vs expense per day or per month, spending and income **by group or category** as bars, a donut or a
   table, plus **balance over time**.
 - Presets (this month, last month, 3 or 12 months, this year…) or a custom range. Click a category to drill in.
+- **Month and year statements**: step through months or years and compare each with the one before, the same month
+  last year or an average. Penny's summary, totals with their change, cash flow, a start-to-end balance walk, a
+  category × month heatmap (year) or spending calendar and pace (month), what changed most, budgets, the largest
+  transactions and records. Export as CSV or print to PDF.
 - **Payday months:** pick the day your month starts (e.g. the 25th). Every page, budget and report follows it.
 
 ### 🎯 Budgets & goals
@@ -84,7 +88,8 @@ and a built-in MCP server so Claude can answer questions about your money.
 
 ### 🤖 Penny & Claude
 - **Daily briefing** on Home: budgets at risk, payday and saving pace, the goal furthest behind, yesterday's
-  expenses.
+  expenses. In a new month's first days it opens with a **recap of the month just ended** (and of the year, after
+  its last month), linking to the full statement.
 - **Insights**: Penny compares this month with the same point in recent months and points out what stands out:
   *"Shopping is 120% above usual"*, *"you've spent 35% less than usual so far"*, an expense several times bigger
   than usual for its category, or *"no spending for 3 days in a row"*.
@@ -99,7 +104,7 @@ and a built-in MCP server so Claude can answer questions about your money.
 ### 📱 Runs everywhere you are
 - **Desktop app** (Linux): runs in its own window and stays in the system tray so phones can sync, with an
   optional start at login.
-- **Installable phone app** (Android PWA): works fully offline and syncs over HTTPS on your home Wi-Fi, set up
+- **Installable phone app** (PWA for Android and iPhone): works fully offline and syncs over HTTPS on your home Wi-Fi, set up
   with two QR codes.
 - **Live updates**: a change made on any device, or by Claude, shows up on the others within seconds.
 - Light and dark themes, CSV import and export, and a built-in log viewer for bug reports.
@@ -198,7 +203,7 @@ Pennylope used to be called *finmgr*. The first run of the new version moves `~/
 command, and the old `FINMGR_*` environment variables still work.
 </details>
 
-## Phone setup (Android, once)
+## Phone setup (Android or iPhone, once)
 
 The phone must reach the PC over **HTTPS**: Android only installs web apps and runs them offline from secure origins.
 Pennylope creates its own small certificate authority on first run.
@@ -210,6 +215,16 @@ Pennylope creates its own small certificate authority on first run.
    **"This app cannot be installed"**, and the PC log shows `tls: unknown certificate`.
 3. **Pair:** scan QR 2 and open it in Chrome. The link carries your access token and pairs the phone.
 4. In Chrome's ⋮ menu choose **Add to Home screen → Install**.
+
+**iPhone:** the same two QR codes, opened in **Safari** (only Safari can install the certificate). The setup page
+switches to iPhone steps by itself:
+
+1. Download the certificate, tap **Allow**, then install it in **Settings → General → VPN & Device Management**.
+2. Turn on full trust in **Settings → General → About → Certificate Trust Settings**. iOS installs the
+   certificate without trusting it until you do.
+3. Open QR 2 in Safari, then **Share → Add to Home Screen**.
+4. A Home Screen app on iOS doesn't share Safari's storage, so it may open unpaired. In Safari, open
+   **Settings → Pairing → Copy pairing link**; in the Home Screen app, paste it under **Settings → Pairing** and tap **Pair**.
 
 After that the app opens from your home screen, works fully offline, and syncs on its own whenever the phone is on
 your home Wi-Fi and the PC app is running. Edits made while you're away wait in a queue and go up when you're back.

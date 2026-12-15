@@ -13,9 +13,17 @@ import { money, short } from '../lib/money.ts';
 import { monthEnd, monthOf, monthsBetween, monthStart } from '../state/month.ts';
 import { reportRange } from '../state/ranges.ts';
 import { currency, scope } from '../state/scope.ts';
-import { showTxRange, ui, type ReportPreset } from '../state/ui.ts';
+import { showTxRange, ui, type ReportMode, type ReportPreset } from '../state/ui.ts';
 import { scene } from '../penny/penny.ts';
 import { portfolioHtml, portfolioMount } from './portfolio.ts';
+import { exportButtons, noteCats, statementHtml, statementMount, statementRange, statementTools } from './statement.ts';
+
+// Explore any range, or step through month and year statements; the choice is kept across restarts.
+const MODE_KEY = 'reportMode';
+const MODES: [ReportMode, string][] = [['explore', 'Explore'], ['month', 'Month'], ['year', 'Year']];
+ui.report.mode = (MODES.find(([m]) => m === localStorage.getItem(MODE_KEY))?.[0]) || 'explore';
+const modeSeg = () => `<div class="seg" role="group" aria-label="Report">${MODES.map(([m, l]) => `<button data-action="report-mode" data-mode="${m}" class="${ui.report.mode === m ? 'on' : ''}" aria-pressed="${ui.report.mode === m}">${l}</button>`).join('')}</div>`;
+const catPicker = () => `<select class="input" data-action="report-cat" data-clearable aria-label="Category"><option value="">All categories</option>${keyOptions(ui.report.category, scope())}</select>`;
 
 /** The scoped account when it's a stock account: Reports then shows its portfolio. */
 const stockScope = () => { const sc = scope(); return sc && data().acc.get(sc)?.type === 'stock' ? sc : ''; };
@@ -33,6 +41,15 @@ function viewSwitch(kind: 'exp' | 'inc', on: CatView) {
   return `<div class="seg seg-sm" role="group" aria-label="View">${opts.map(([v, l]) => `<button data-action="cat-view" data-kind="${kind}" data-view="${v}" class="${on === v ? 'on' : ''}" aria-pressed="${on === v}">${l}</button>`).join('')}</div>`;
 }
 
+/** The category the report is narrowed to, with buttons for its transactions and to clear it. */
+function filterChip() {
+  const r = ui.report;
+  if (!reportCats()) return '';
+  const { rep, kidKeys } = data(), c = rep.get(r.category), only = r.exactCat && kidKeys.has(r.category);
+  return `<div class="report-filter"><span class="ico">${esc(c?.icon || '🏷️')}</span><span class="grow"><b>${esc(c?.name || r.category)}</b>${only ? ' <span class="muted small">without its sub-categories</span>' : ''}</span>
+      <button class="btn small" data-action="report-cat-tx">Transactions</button><button class="btn icon small" data-action="report-cat-clear" aria-label="Show all categories" title="Show all categories"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>`;
+}
+
 /** The category ids the report is narrowed to, or null for all. Drops a filter the scoped account doesn't have. */
 function reportCats() {
   const r = ui.report;
@@ -48,14 +65,23 @@ defineView('reports', {
   html() {
     const port = stockScope();
     if (port) return `<div class="page-head">${scene('reports', 56)}<h1>Portfolio</h1>${phoneSync()}${scopePicker()}</div>${portfolioHtml(port)}`;
-    const r = ui.report, [from, to] = reportRange(), cur = currency(), cats = reportCats(), T = totals(from, to, cur, cats);
+    const r = ui.report;
+    if (r.mode !== 'explore') {
+      const cats = reportCats();
+      noteCats(cats);
+      return `<div class="page-head">${scene('reports', 56)}<h1>Reports</h1>${phoneSync()}${scopePicker()}</div>
+      <div class="toolbar st-toolbar">${modeSeg()}${statementTools(r.mode)}${catPicker()}${exportButtons()}</div>
+      ${filterChip()}
+      ${statementHtml(r.mode, cats)}`;
+    }
+    const [from, to] = reportRange(), cur = currency(), cats = reportCats(), T = totals(from, to, cur, cats);
     const months = monthsBetween(from, to).length;
     const span = Math.max(1, days(from, to) + 1);
     const effDays = Math.min(span, Math.max(1, days(from, new Date(Math.min(new Date(to).getTime(), Date.now()))) + 1));
     const { rep, kidKeys } = data();
     const tableRows = [...T.byCat.entries()].filter(([, v]) => v.exp > 0).sort((a, b) => b[1].exp - a[1].exp);
     const groupName = (k: string) => { for (const [g, ks] of kidKeys) if (ks.has(k)) return rep.get(g)?.name || ''; return ''; };
-    const c = cats ? rep.get(r.category) : null, only = cats && r.exactCat && kidKeys.has(r.category);
+    const c = cats ? rep.get(r.category) : null;
     // narrowed to one category: show only the side it has, with its sub-categories already open
     const showExp = !cats || T.exp > 0 || !T.inc, showInc = !cats || T.inc > 0;
     const v = views(), byCat = !!cats;
@@ -71,11 +97,10 @@ defineView('reports', {
         + stat('Transactions', String(T.n), T.n ? `${money(Math.round(sum / T.n), cur)} on average` : '', '', '🧾', 't-acc');
     };
     return `<div class="page-head">${scene('reports', 56)}<h1>Reports</h1>${phoneSync()}${scopePicker()}</div>
-    <div class="toolbar"><select class="input" data-action="report-preset" aria-label="Period">${PRESETS.map(([k, l]) => `<option value="${k}" ${r.preset === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
-      <select class="input" data-action="report-cat" aria-label="Category"><option value="">All categories</option>${keyOptions(r.category, scope())}</select>
+    <div class="toolbar">${modeSeg()}<select class="input" data-action="report-preset" aria-label="Period">${PRESETS.map(([k, l]) => `<option value="${k}" ${r.preset === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+      ${catPicker()}
       ${r.preset === 'custom' ? dateField(from, 'data-action="report-date" data-key="from" aria-label="From"') + dateField(to, 'data-action="report-date" data-key="to" aria-label="To"') : `<span class="muted small">${esc(from)} → ${esc(to)}</span>`}</div>
-    ${cats ? `<div class="report-filter"><span class="ico">${esc(c?.icon || '🏷️')}</span><span class="grow"><b>${esc(c?.name || r.category)}</b>${only ? ' <span class="muted small">without its sub-categories</span>' : ''}</span>
-      <button class="btn small" data-action="report-cat-tx">Transactions</button><button class="btn icon small" data-action="report-cat-clear" aria-label="Show all categories" title="Show all categories"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>` : ''}
+    ${filterChip()}
     <div class="grid cols-4" style="margin-bottom:16px">
       ${cats ? catStats() : `${stat('Income', money(T.inc, cur), '', 'inc', '📥', 't-inc')}${stat('Expense', money(T.exp, cur), '', 'exp', '📤', 't-exp')}
       ${stat('Net', money(T.net, cur, { sign: true }), T.inc ? `Saved ${Math.round((T.net / T.inc) * 100)}% of income` : '', T.net >= 0 ? 'inc' : 'exp', '🏦', T.net >= 0 ? 't-acc' : 't-exp')}
@@ -93,6 +118,7 @@ defineView('reports', {
   mount(root) {
     const port = stockScope();
     if (port) { portfolioMount(root, port); return; }
+    if (ui.report.mode !== 'explore') { statementMount(root, ui.report.mode, reportCats()); return; }
     const [from, to] = reportRange(), cur = currency(), months = monthsBetween(from, to), cats = reportCats();
     const format = (v: number) => money(v, cur), axis = (v: number) => short(v / 100);
     mountDonuts(root);
@@ -138,7 +164,9 @@ onChange('report-preset', el => {
 });
 onChange('report-cat', el => { Object.assign(ui.report, { category: el.value, exactCat: false }); render(); });
 onClick('report-cat-clear', () => { Object.assign(ui.report, { category: '', exactCat: false }); render(); });
-onClick('report-cat-tx', () => { const [f, t] = reportRange(); showTxRange(f, t, { category: ui.report.category, exactCat: ui.report.exactCat }); });
+onClick('report-mode', el => { ui.report.mode = el.dataset.mode as ReportMode; localStorage.setItem(MODE_KEY, ui.report.mode); render(); });
+// the period on screen: the explore range, or the statement's (up to today while it runs)
+onClick('report-cat-tx', () => { const [f, t] = ui.report.mode === 'explore' ? reportRange() : statementRange(); showTxRange(f, t, { category: ui.report.category, exactCat: ui.report.exactCat }); });
 onChange<HTMLInputElement>('report-date', el => { ui.report[el.dataset.key as 'from' | 'to'] = el.value; render(); });
 onClick('cat-view', el => {
   localStorage.setItem(VIEW_KEY, JSON.stringify({ ...views(), [el.dataset.kind!]: el.dataset.view }));

@@ -13,6 +13,8 @@ import { txEditor } from './editors/transaction.ts';
 import { focusQuick } from './components/quick-add.ts';
 import { $, isLocal, isTyping } from './lib/dom.ts';
 import { loadBinPath } from './views/settings.ts';
+import { markRecapSeen } from './penny/recap.ts';
+import { openStatement } from './state/ui.ts';
 import './views/dashboard.ts';
 import './views/transactions.ts';
 import './views/reports.ts';
@@ -34,6 +36,23 @@ document.addEventListener('keydown', e => {
   if (e.key === 'n' && !e.ctrlKey && !e.metaKey && !isTyping() && !sheet().open) { e.preventDefault(); txEditor(); }
 });
 
+// Home-screen shortcuts (long-press the app icon) and the log reminder: #/?quick and #/transactions?new;
+// the month and year recap notifications: #/reports?month=YYYY-MM and #/reports?year=YYYY
+function shortcut() {
+  const st = location.hash.match(/^#\/reports\?(month|year)=(\d{4}(?:-\d{2})?)$/);
+  if (st) {
+    history.replaceState(null, '', location.pathname + '#/reports');
+    markRecapSeen(`recap:${st[2]}`);
+    openStatement(st[1] as 'month' | 'year', st[2]);
+    return;
+  }
+  const ask = location.hash.match(/\?(quick|new)$/)?.[1];
+  if (!ask) return;
+  history.replaceState(null, '', location.pathname + location.hash.replace(/\?(quick|new)$/, ''));
+  if (ask === 'new') txEditor();
+  else setTimeout(focusQuick, 100);
+}
+
 (async function boot() {
   // a pairing link from the PC's QR code: #pair=<token>
   const m = location.hash.match(/^#pair=([\w-]+)/);
@@ -41,13 +60,8 @@ document.addEventListener('keydown', e => {
   await db.open();
   db.onChange(kind => { if (kind === 'sync') { renderSync(); noteSync(); } else softRender(); });
   render();
-  // home-screen shortcuts (long-press the app icon): #/?quick and #/transactions?new
-  const ask = location.hash.match(/\?(quick|new)$/)?.[1];
-  if (ask) {
-    history.replaceState(null, '', location.pathname + location.hash.replace(/\?(quick|new)$/, ''));
-    if (ask === 'new') txEditor();
-    else setTimeout(focusQuick, 100);
-  }
+  shortcut();
+  addEventListener('hashchange', shortcut); // a notification tapped while the app is open
   db.startAutoSync();
   if (m) setTimeout(() => toast('Paired with your PC ✓'), 300);
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || isLocal())) navigator.serviceWorker.register('/sw.js').catch(() => {});

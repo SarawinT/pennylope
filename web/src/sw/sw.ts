@@ -31,4 +31,25 @@ self.addEventListener('fetch', e => {
   })());
 });
 
+// Push notifications from the PC (budget alerts, the log reminder): see internal/server/notify.go.
+interface PushMsg { title: string; body?: string; tag?: string; url?: string }
+self.addEventListener('push', e => {
+  let m: PushMsg;
+  try { m = e.data?.json() as PushMsg; } catch { m = { title: 'Pennylope', body: e.data?.text() }; }
+  e.waitUntil(self.registration.showNotification(m?.title || 'Pennylope', {
+    body: m?.body, tag: m?.tag, icon: '/icons/icon-192.png', badge: '/icons/badge-96.png', data: { url: m?.url || '/#/' },
+  }));
+});
+// Tapping one opens the app (or the open window) on the page it is about.
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const url = new URL((e.notification.data as { url?: string } | null)?.url || '/#/', location.origin).href;
+  e.waitUntil((async () => {
+    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const w = wins.find(c => new URL(c.url).origin === location.origin) as WindowClient | undefined;
+    if (w) { await w.focus(); return void w.navigate(url).catch(() => {}); }
+    await self.clients.openWindow(url);
+  })());
+});
+
 export {};

@@ -20,6 +20,8 @@ export interface TxFilter {
 }
 
 export type ReportPreset = 'this-month' | 'last-month' | '3-months' | '12-months' | 'this-year' | 'last-year' | 'all' | 'custom';
+/** Reports: explore any range, or step through month or year statements. */
+export type ReportMode = 'explore' | 'month' | 'year';
 
 export interface UIState {
   /** The month shown on Overview and Transactions; set on first render, once settings are loaded. */
@@ -31,7 +33,16 @@ export interface UIState {
   scope?: string;
   tx: TxFilter;
   /** category: a category key ('' = all), as on Transactions; exactCat leaves out a group's sub-categories. */
-  report: { preset: ReportPreset; from: string; to: string; category: string; exactCat?: boolean };
+  report: {
+    preset: ReportPreset; from: string; to: string; category: string; exactCat?: boolean;
+    mode: ReportMode;
+    /** The statement's month "YYYY-MM" or year "YYYY" ('' = the current one). */
+    month: string; year: string;
+    /** What the statement is compared with: prev | yoy | avg (see lib/report.ts). */
+    cmp: 'prev' | 'yoy' | 'avg';
+    /** The statement's breakdowns show expense or income. */
+    kind: 'exp' | 'inc';
+  };
   catType: CategoryType;
   catAccount: string;
   /** Category groups expanded in the breakdowns. */
@@ -42,6 +53,8 @@ export interface UIState {
   /** Penny's look while being customized; null when the customizer is closed. */
   pennyDraft: PennyConfig | null;
   pennyMood: Mood;
+  /** The page a click opened Transactions from, and where it was scrolled: Transactions offers the way back. */
+  back: { route: string; y: number } | null;
 }
 
 export const ui: UIState = {
@@ -49,7 +62,7 @@ export const ui: UIState = {
   budgetMonth: '',
   currency: null,
   tx: { mode: 'month', from: '', to: '', q: '', category: '', type: '', limit: 200 },
-  report: { preset: 'this-month', from: '', to: '', category: '' },
+  report: { preset: 'this-month', from: '', to: '', category: '', mode: 'explore', month: '', year: '', cmp: 'prev', kind: 'exp' },
   catType: 'expense',
   catAccount: '',
   expanded: new Set(),
@@ -57,10 +70,29 @@ export const ui: UIState = {
   logs: false,
   pennyDraft: null,
   pennyMood: 'hello',
+  back: null,
 };
+
+/** The page's route ('' = Overview), as in app/router.ts (kept here so state doesn't import the router). */
+const here = () => location.hash.replace(/^#\/?/, '').split('?')[0] || '';
+
+/** Open Reports at a month ("YYYY-MM") or year ("YYYY") statement, compared with the one before. */
+export function openStatement(mode: 'month' | 'year', period: string) {
+  Object.assign(ui.report, { mode, [mode]: period, cmp: 'prev', category: '', exactCat: false });
+  localStorage.setItem('reportMode', mode); // as views/reports.ts keeps it
+  if (here() === 'reports') dispatchEvent(new HashChangeEvent('hashchange')); // already there: redraw
+  else location.hash = '#/reports';
+}
+
+/** Open Transactions, remembering the page and scroll position to come back to. */
+export function openTransactions() {
+  const r = here();
+  if (r !== 'transactions') ui.back = { route: r, y: scrollY };
+  location.hash = '#/transactions';
+}
 
 /** Show transactions in a date range (from a chart, a breakdown or the briefing). */
 export function showTxRange(from: string, to: string, filter: Partial<TxFilter> = {}) {
   Object.assign(ui.tx, { mode: 'range', from, to, category: '', exactCat: false, q: '', type: '', limit: 200, symbol: '' }, filter);
-  location.hash = '#/transactions';
+  openTransactions();
 }

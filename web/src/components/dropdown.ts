@@ -1,6 +1,8 @@
 // App-styled dropdowns. Every <select class="input"> is kept (hidden) as the
 // source of truth, so forms and change handlers work unchanged; a button and a
 // popup list replace it on screen. New selects are picked up automatically.
+// A select with data-clearable gets an × while something other than its first
+// option ("All …") is chosen: it puts the first option back.
 
 const SEARCH_AT = 10; // show a filter box for lists longer than this
 
@@ -50,6 +52,18 @@ function enhance(sel: HTMLSelectElement) {
   if (label) btn.setAttribute('aria-label', label);
   if (sel.style.cssText) btn.style.cssText = sel.style.cssText;
   btn.innerHTML = '<span class="dd-text"></span><svg class="dd-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+  const clearable = 'clearable' in sel.dataset, first = () => sel.options[0];
+  // the × sits inside the button (a span, not a nested button); keyboard users clear with Delete or Backspace
+  const clear = document.createElement('span');
+  if (clearable) {
+    clear.className = 'dd-clear';
+    clear.setAttribute('aria-hidden', 'true');
+    clear.title = `Show ${(first()?.textContent || 'all').trim().toLowerCase()}`;
+    clear.innerHTML = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+    btn.append(clear);
+    clear.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); });
+    clear.addEventListener('click', e => { e.stopPropagation(); reset(sel); });
+  }
   sel.classList.add('dd-native');
   sel.tabIndex = -1;
   sel.after(btn);
@@ -57,6 +71,7 @@ function enhance(sel: HTMLSelectElement) {
   const sync = () => {
     const o = sel.options[sel.selectedIndex];
     text.textContent = o ? (o.textContent || '').trim() : '';
+    if (clearable) btn.classList.toggle('has-clear', sel.selectedIndex > 0 && !sel.disabled);
     btn.disabled = sel.disabled;
     btn.title = btn.disabled && o ? (o.textContent || '').trim() : '';
   };
@@ -68,6 +83,7 @@ function enhance(sel: HTMLSelectElement) {
   btn.addEventListener('click', () => (open?.sel === sel ? close() : show(sel, btn)));
   btn.addEventListener('keydown', e => {
     if (open?.sel === sel) return onPopKey(e);
+    if (clearable && (e.key === 'Delete' || e.key === 'Backspace') && sel.selectedIndex > 0) { e.preventDefault(); reset(sel); return; }
     if (['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(e.key) || (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey)) {
       e.preventDefault(); e.stopPropagation();
       show(sel, btn, e.key.length === 1 && e.key !== ' ' ? e.key : '');
@@ -200,6 +216,14 @@ function onPopKey(e: KeyboardEvent) {
     if (j >= 0) setActive(j, true);
   } else return;
   e.stopPropagation();
+}
+
+/** Back to the first option ("All …"), as if it had been picked. */
+function reset(sel: HTMLSelectElement) {
+  close(false);
+  sel.selectedIndex = 0;
+  sel.dispatchEvent(new Event('input', { bubbles: true }));
+  sel.dispatchEvent(new Event('change', { bubbles: true }));
 }
 
 function choose(value: string) {
