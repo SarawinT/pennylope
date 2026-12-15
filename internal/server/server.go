@@ -48,6 +48,7 @@ type Server struct {
 	events *broker[int64]  // "data changed" pings
 	shows  *broker[string] // pages for the desktop window to show
 	quotes *quotes.Fetcher // market prices, looked up when a page asks
+	notify *notifier       // push notifications to phones
 }
 
 // LoadToken returns the access token, creating it on first use.
@@ -68,7 +69,11 @@ func New(cfg Config, s *store.Store) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Server{cfg: cfg, store: s, token: tok, events: newBroker[int64](), shows: newBroker[string](), quotes: quotes.New()}, nil
+	n, err := newNotifier(cfg.Dir, s)
+	if err != nil {
+		return nil, err
+	}
+	return &Server{cfg: cfg, store: s, token: tok, events: newBroker[int64](), shows: newBroker[string](), quotes: quotes.New(), notify: n}, nil
 }
 
 // Run starts the listeners and blocks.
@@ -106,6 +111,7 @@ func (s *Server) Start() (<-chan error, error) {
 		}
 	}
 	go s.watchChanges()
+	go s.notify.run(s.events.subscribe())
 
 	app := s.routes()
 	errc := make(chan error, 2)
@@ -245,6 +251,9 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("GET /api/tools", s.authed(s.listTools))
 	mux.HandleFunc("POST /api/tools/{name}", s.authed(s.callTool))
 	mux.HandleFunc("GET /api/pair", s.localOnly(s.pair))
+	mux.HandleFunc("GET /api/push", s.authed(s.pushKey))
+	mux.HandleFunc("POST /api/push", s.authed(s.pushSubscribe))
+	mux.HandleFunc("POST /api/push/remove", s.authed(s.pushUnsubscribe))
 	m := &mcp.Server{Store: s.store, Version: s.cfg.Version}
 	mux.HandleFunc("/mcp", s.authed(m.ServeHTTP))
 	return securityHeaders(mux)

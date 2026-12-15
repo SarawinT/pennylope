@@ -848,34 +848,12 @@ func listBudgets(s *store.Store, raw json.RawMessage) (any, error) {
 	if err := decode(raw, &a); err != nil {
 		return nil, err
 	}
-	startDay := s.MonthStartDay()
 	if a.Month == "" {
-		a.Month = store.PeriodOf(today(), startDay)
+		a.Month = store.PeriodOf(today(), s.MonthStartDay())
 	}
-	from, to, err := store.PeriodRange(a.Month, startDay)
+	from, to, uses, err := s.BudgetUsage(a.Month)
 	if err != nil {
 		return nil, err
-	}
-	bs, err := s.Budgets()
-	if err != nil {
-		return nil, err
-	}
-	rows, err := s.Summary(store.TxFilter{From: from, To: to}, "category_id")
-	if err != nil {
-		return nil, err
-	}
-	cats, _ := s.Categories()
-	name, parent := map[string]string{}, map[string]string{}
-	for _, c := range cats {
-		name[c.ID] = c.Name
-		parent[c.ID] = c.ParentID
-	}
-	spent := map[string]int64{} // by category id; a parent also counts its children
-	for _, r := range rows {
-		spent[r.Key] += -r.Expense
-		if p := parent[r.Key]; p != "" {
-			spent[p] += -r.Expense
-		}
 	}
 	type out struct {
 		ID        string  `json:"id"`
@@ -885,9 +863,8 @@ func listBudgets(s *store.Store, raw json.RawMessage) (any, error) {
 		Remaining float64 `json:"remaining"`
 	}
 	res := []out{}
-	for _, b := range bs {
-		sp := spent[b.CategoryID]
-		res = append(res, out{b.ID, name[b.CategoryID], toMajor(b.Amount), toMajor(sp), toMajor(b.Amount - sp)})
+	for _, b := range uses {
+		res = append(res, out{b.ID, b.Category, toMajor(b.Amount), toMajor(b.Spent), toMajor(b.Amount - b.Spent)})
 	}
 	return map[string]any{"month": a.Month, "from": from, "to": to, "budgets": res}, nil
 }

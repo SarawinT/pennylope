@@ -15,6 +15,7 @@ import { showTxRange, ui } from '../state/ui.ts';
 import { txEditor } from '../editors/transaction.ts';
 import type { Mood } from './avatar.ts';
 import { insights } from './insights.ts';
+import { markRecapSeen, recapItems } from './recap.ts';
 import { ava, penny } from './penny.ts';
 
 interface Item {
@@ -49,6 +50,12 @@ export function briefing() {
   const items: Item[] = [];
   let mood: Mood = 'hello';
   const gone = dismissedItems(); // Penny's mood only answers to the cards still on show
+
+  // a month (or year) just ended: Penny's recap comes first
+  for (const r of recapItems()) {
+    items.push(r);
+    if (r.mood !== 'noted' && mood === 'hello') mood = r.mood;
+  }
 
   // budgets
   const rows = budgetStatus(m).filter(r => r.cur === cur);
@@ -120,6 +127,7 @@ export function briefing() {
 
 onClick('brief-dismiss', () => { localStorage.setItem(DISMISSED, today()); render(); });
 onClick('brief-item-dismiss', el => {
+  if (el.dataset.key!.startsWith('recap:')) markRecapSeen(el.dataset.key!); // a recap doesn't come back tomorrow
   const keys = dismissedItems().add(el.dataset.key!);
   localStorage.setItem(DISMISSED_ITEMS, JSON.stringify({ day: today(), keys: [...keys] }));
   const card = el.closest('.brief-item')!, brief = card.closest('.brief')!;

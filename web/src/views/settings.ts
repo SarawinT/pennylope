@@ -1,10 +1,12 @@
-// Settings: Penny, sync, month start, logs, appearance, import/export, pairing a phone, AI access.
+// Settings: Penny, sync, month start, notifications, logs, appearance, import/export, pairing a phone, AI access.
 import { onChange, onClick } from '../app/actions.ts';
 import { renderLogs } from '../app/logs.ts';
 import { defineView, render } from '../app/router.ts';
+import { notificationsCard, showNotifications } from '../components/notifications.ts';
 import { phoneSync, syncText } from '../components/sync-indicator.ts';
 import { errMsg, toast } from '../components/toast.ts';
 import * as db from '../data/db.ts';
+import { looksLikeToken, tokenFrom } from '../lib/pairing.ts';
 import { dateTime, monthLabel, shortDate, today } from '../lib/dates.ts';
 import { $, $maybe, esc, isLocal } from '../lib/dom.ts';
 import { pennyCard } from '../penny/customizer.ts';
@@ -45,8 +47,11 @@ function monthCard() {
 }
 
 function pairRemote() {
-  return `<p>${db.token() ? 'This device is paired with your PC.' : 'Not paired yet. On the PC open Settings → Pair a phone and scan the QR code, or paste the token below.'}</p>
-    <div class="toolbar" style="margin:0"><input class="input" id="tok" placeholder="Access token" style="flex:1" value=""><button class="btn" data-action="save-token">Save token</button></div>`;
+  const paired = !!db.token();
+  return `<p>${paired ? 'This device is paired with your PC.' : 'Not paired yet. On the PC open Settings → Pair a phone and scan the second QR code, or paste a pairing link below.'}</p>
+    ${paired ? `<div class="toolbar" style="margin:0 0 6px"><button class="btn" data-action="copy-pair-link">Copy pairing link</button></div>
+    <p class="muted small" style="margin-top:0">On an iPhone, the Home Screen app doesn't share Safari's storage: copy the link here in Safari, then paste it into the Home Screen app's Settings. Keep it private, it gives access to your data.</p>` : ''}
+    <div class="toolbar" style="margin:0"><input class="input" id="tok" placeholder="Pairing link or access token" autocomplete="off" style="flex:1" value=""><button class="btn" data-action="save-token">Pair</button></div>`;
 }
 
 interface PairLink { url: string; qr: string; ca_url: string; ca_qr: string }
@@ -63,6 +68,7 @@ async function showPairing(root: HTMLElement) {
         <li><b>Pair &amp; install:</b> scan the second QR, open it in Chrome, then <i>⋮ → Install app</i>.</li>
         <li>In Chrome's menu choose <i>Add to Home screen → Install</i>. It works offline and syncs when you are home.</li>
       </ol>
+      <p class="muted small"><b>iPhone:</b> open both QR codes in Safari; the setup page has the iPhone steps. Install with <i>Share → Add to Home Screen</i>.</p>
       <div class="qr"><figure><img alt="QR code for the certificate download" src="${l.ca_qr}">1 · Trust (setup)<br><span class="small">${esc(l.ca_url)}</span></figure>
       <figure><img alt="QR code to pair the phone" src="${l.qr}">2 · Open &amp; pair<br><span class="small">${esc(l.url.replace(/#.*/, ''))}</span></figure></div>
       ${p.links.length > 1 ? `<p class="muted small">Other addresses of this PC: ${p.links.slice(1).map(x => esc(x.url.replace(/#.*/, ''))).join(', ')}</p>` : ''}
@@ -91,6 +97,7 @@ defineView('settings', {
         <a href="#/manage" class="btn" style="margin-top:12px;width:100%;text-decoration:none">Categories &amp; Accounts</a>
       </div>
       ${monthCard()}
+      ${notificationsCard()}
       <div class="card span-2"><h2><span class="h-em">🪵</span>Logs<span class="spacer"></span>${ui.logs ? '<button class="btn" data-action="logs-refresh">Refresh</button><button class="btn" data-action="logs-copy">Copy</button>' : ''}<button class="btn" data-action="logs-toggle">${ui.logs ? 'Hide' : 'Show logs'}</button></h2>
         ${ui.logs ? `<div id="logs"><h3 class="log-h">PC server <span class="muted small">(sync uploads, tool errors, app errors from every device)</span></h3><pre class="log" id="log-server">Loading…</pre>
         <h3 class="log-h">This device <span class="muted small">(including sync failures that couldn't reach the PC)</span></h3><pre class="log" id="log-device"></pre></div>` : '<p class="muted small" style="margin:0">See what the PC server and this device did, e.g. whether an edit reached the PC.</p>'}
@@ -114,6 +121,7 @@ defineView('settings', {
   async mount(root) {
     if (ui.logs) renderLogs();
     showPcVersion(root);
+    showNotifications();
     if (isLocal()) await showPairing(root);
   },
 });
@@ -144,12 +152,17 @@ onClick('theme', el => {
 });
 
 onClick('save-token', () => {
-  const v = $<HTMLInputElement>('#tok').value.trim();
-  if (!v) return;
-  db.setToken(v);
+  const t = tokenFrom($<HTMLInputElement>('#tok').value);
+  if (!t) return;
+  if (!looksLikeToken(t)) { toast("That doesn't look like a pairing link or token"); return; }
+  db.setToken(t);
   db.paired();
-  toast('Token saved');
+  toast('Paired. Syncing with your PC…');
   render();
+});
+onClick('copy-pair-link', () => {
+  const link = `${location.origin}/#pair=${db.token()}`;
+  navigator.clipboard?.writeText(link).then(() => toast('Pairing link copied'), () => toast('Copy failed'));
 });
 
 onChange<HTMLInputElement>('import', async el => {
