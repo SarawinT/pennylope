@@ -40,8 +40,6 @@ export interface UIState {
     month: string; year: string;
     /** What the statement is compared with: prev | yoy | avg (see lib/report.ts). */
     cmp: 'prev' | 'yoy' | 'avg';
-    /** While a period runs, compare with the whole earlier period instead of its same first days. */
-    whole: boolean;
     /** The statement's breakdowns show expense or income. */
     kind: 'exp' | 'inc';
   };
@@ -64,7 +62,7 @@ export const ui: UIState = {
   budgetMonth: '',
   currency: null,
   tx: { mode: 'month', from: '', to: '', q: '', category: '', type: '', limit: 200 },
-  report: { preset: 'this-month', from: '', to: '', category: '', mode: 'explore', month: '', year: '', cmp: 'prev', whole: false, kind: 'exp' },
+  report: { preset: 'this-month', from: '', to: '', category: '', mode: 'explore', month: '', year: '', cmp: 'prev', kind: 'exp' },
   catType: 'expense',
   catAccount: '',
   expanded: new Set(),
