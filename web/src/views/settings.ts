@@ -10,7 +10,7 @@ import { looksLikeToken, tokenFrom } from '../lib/pairing.ts';
 import { dateTime, monthLabel, shortDate, today } from '../lib/dates.ts';
 import { $, $maybe, esc, isLocal } from '../lib/dom.ts';
 import { pennyCard } from '../penny/customizer.ts';
-import { monthEnd, monthStart, startDay, thisMonth } from '../state/month.ts';
+import { monthEnd, monthStart, startDay, thisMonth, weekStart } from '../state/month.ts';
 import { ui } from '../state/ui.ts';
 import { VERSION } from '../version.ts';
 import { scene } from '../penny/penny.ts';
@@ -39,10 +39,12 @@ async function showPcVersion(root: HTMLElement) {
 }
 
 function monthCard() {
-  const m = thisMonth();
-  return `<div class="card"><h2><span class="h-em">📆</span>Month</h2>
+  const m = thisMonth(), ws = weekStart();
+  return `<div class="card"><h2><span class="h-em">📆</span>Month &amp; week</h2>
     <label class="field">Months start on day<select class="input" data-action="month-start" style="max-width:120px">${Array.from({ length: 28 }, (_, i) => `<option value="${i + 1}" ${startDay() === i + 1 ? 'selected' : ''}>${i + 1}</option>`).join('')}</select></label>
     <p class="muted small" style="margin:6px 0 0">${startDay() === 1 ? 'Calendar months.' : `This month (${esc(monthLabel(m))}) runs ${esc(shortDate(monthStart(m)))} – ${esc(shortDate(monthEnd(m)))}. Budgets, the dashboard and “this month” reports follow it.`}</p>
+    <label class="field" style="margin-top:12px">Weeks start on<select class="input" data-action="week-start" style="max-width:160px">${['Sunday', 'Monday'].map((d, i) => `<option value="${i}" ${ws === i ? 'selected' : ''}>${d}</option>`).join('')}</select></label>
+    <p class="muted small" style="margin:6px 0 0">For the Week report and the calendars.</p>
   </div>`;
 }
 
@@ -130,6 +132,10 @@ onClick('sync-now', () => db.syncNow());
 onClick('reset-local', async () => {
   const lost = db.sync.pending ? `\n\n${db.sync.pending} unsynced change(s) on this device will be lost.` : '';
   if (confirm(`Delete this device's local copy and download everything again from the PC?${lost}`)) await db.resetLocal();
+});
+onChange('week-start', async el => {
+  await db.put('settings', 'week_start_day', { value: el.value === '1' ? '1' : '0' });
+  render();
 });
 onChange('month-start', async el => {
   await db.put('settings', 'month_start_day', { value: String(+el.value) });

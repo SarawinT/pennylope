@@ -213,6 +213,18 @@ func TestMonthStartDay(t *testing.T) {
 	if txt, e := call("update_settings", `{"month_start_day":31}`); !e {
 		t.Fatalf("31 should be rejected: %s", txt)
 	}
+	if txt, e := call("get_settings", `{}`); e || !strings.Contains(txt, `"week_start": "sunday"`) {
+		t.Fatalf("week default: %s", txt)
+	}
+	if txt, e := call("update_settings", `{"week_start":"monday"}`); e || !strings.Contains(txt, `"week_start": "monday"`) || !strings.Contains(txt, `"month_start_day": 25`) {
+		t.Fatalf("week update: %s", txt)
+	}
+	if txt, e := call("update_settings", `{"week_start":"friday"}`); !e {
+		t.Fatalf("friday should be rejected: %s", txt)
+	}
+	if txt, e := call("update_settings", `{}`); !e {
+		t.Fatalf("nothing to change should be rejected: %s", txt)
+	}
 	call("create_account", `{"name":"W"}`)
 	call("create_category", `{"name":"Meal","type":"expense"}`)
 	call("set_budget", `{"category":"Meal","amount":1000}`)

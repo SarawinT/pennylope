@@ -21,7 +21,7 @@ export interface TxFilter {
 
 export type ReportPreset = 'this-month' | 'last-month' | '3-months' | '12-months' | 'this-year' | 'last-year' | 'all' | 'custom';
 /** Reports: explore any range, or step through month or year statements. */
-export type ReportMode = 'explore' | 'month' | 'year';
+export type ReportMode = 'explore' | 'week' | 'month' | 'year';
 
 export interface UIState {
   /** The month shown on Overview and Transactions; set on first render, once settings are loaded. */
@@ -36,8 +36,8 @@ export interface UIState {
   report: {
     preset: ReportPreset; from: string; to: string; category: string; exactCat?: boolean;
     mode: ReportMode;
-    /** The statement's month "YYYY-MM" or year "YYYY" ('' = the current one). */
-    month: string; year: string;
+    /** The statement's week (its Monday, "YYYY-MM-DD"), month "YYYY-MM" or year "YYYY" ('' = the current one). */
+    week: string; month: string; year: string;
     /** What the statement is compared with: prev | yoy | avg (see lib/report.ts). */
     cmp: 'prev' | 'yoy' | 'avg';
     /** The statement's breakdowns show expense or income. */
@@ -62,7 +62,7 @@ export const ui: UIState = {
   budgetMonth: '',
   currency: null,
   tx: { mode: 'month', from: '', to: '', q: '', category: '', type: '', limit: 200 },
-  report: { preset: 'this-month', from: '', to: '', category: '', mode: 'explore', month: '', year: '', cmp: 'prev', kind: 'exp' },
+  report: { preset: 'this-month', from: '', to: '', category: '', mode: 'explore', week: '', month: '', year: '', cmp: 'prev', kind: 'exp' },
   catType: 'expense',
   catAccount: '',
   expanded: new Set(),

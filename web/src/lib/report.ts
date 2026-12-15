@@ -1,7 +1,7 @@
-// The month and year statements on Reports: the period and what it's compared with, sums by group and
+// The week, month and year statements on Reports: the period and what it's compared with, sums by group and
 // category, the biggest changes, a start-to-end balance walk, a day-by-day spend map and the period's records.
 // Pure functions over plain records, so they can be tested without the app's data.
-import { addDays, addMonths, daysBetween } from './dates.ts';
+import { addDays, addMonths, daysBetween, parseDay } from './dates.ts';
 import { periodEnd, periodOf, periodStart } from './period.ts';
 
 /**
@@ -14,25 +14,31 @@ export interface Span { from: string; to: string }
 export interface Sums { inc: number; exp: number; n: number; ni: number; ne: number }
 export interface PeriodSums extends Sums { net: number; byGroup: Map<string, Sums>; byCat: Map<string, Sums> }
 
-export type Mode = 'month' | 'year';
-/** prev: the period before. yoy: the same month a year earlier. avg: the average of earlier periods (12 months, or every earlier year). */
+/** A week is seven days from its start day (Sunday or Monday), named by its first day ("YYYY-MM-DD"); a month "YYYY-MM" is a budgeting month; a year "YYYY" is twelve of them. */
+export type Mode = 'week' | 'month' | 'year';
+/** prev: the period before. yoy: the same month a year earlier (months only). avg: the average of earlier periods (4 weeks, 12 months, or every earlier year). */
 export type Cmp = 'prev' | 'yoy' | 'avg';
 
 // ---- periods --------------------------------------------------------------------------------
 
-/** The budgeting months of a period: one for a month, twelve (YYYY-01 … YYYY-12) for a year. */
-export const monthsOf = (mode: Mode, period: string) => mode === 'month' ? [period] : Array.from({ length: 12 }, (_, i) => addMonths(`${period}-01`, i));
+/** The first day of the week holding a date (the week's name), with weeks starting on weekday `weekStart` (0 Sunday, 1 Monday). */
+export const weekOf = (date: string, weekStart = 0) => addDays(date, -((parseDay(date).getDay() - weekStart + 7) % 7));
 
-/** A month "YYYY-MM" or a year "YYYY" as dates, with budgeting months starting on startDay. */
+/** The budgeting months of a period: one for a month, twelve (YYYY-01 … YYYY-12) for a year. */
+export const monthsOf = (mode: 'month' | 'year', period: string) => mode === 'month' ? [period] : Array.from({ length: 12 }, (_, i) => addMonths(`${period}-01`, i));
+
+/** A week, month or year as dates, with budgeting months starting on startDay. */
 export function spanOf(mode: Mode, period: string, startDay: number): Span {
+  if (mode === 'week') return { from: period, to: addDays(period, 6) };
   const ms = monthsOf(mode, period);
   return { from: periodStart(ms[0], startDay), to: periodEnd(ms[ms.length - 1], startDay) };
 }
 
 /** The period holding a date. */
-export const periodFor = (mode: Mode, date: string, startDay: number) => { const m = periodOf(date, startDay); return mode === 'month' ? m : m.slice(0, 4); };
+export const periodFor = (mode: Mode, date: string, startDay: number, weekStart = 0) => { if (mode === 'week') return weekOf(date, weekStart); const m = periodOf(date, startDay); return mode === 'month' ? m : m.slice(0, 4); };
 
-export const stepPeriod = (mode: Mode, period: string, n: number) => mode === 'month' ? addMonths(period, n) : String(+period + n);
+export const stepPeriod = (mode: Mode, period: string, n: number) =>
+  mode === 'week' ? addDays(period, 7 * n) : mode === 'month' ? addMonths(period, n) : String(+period + n);
 
 /**
  * The periods `period` is compared with, newest first. avg takes up to 12 earlier months (or every earlier year)
@@ -42,7 +48,7 @@ export function comparePeriods(mode: Mode, period: string, cmp: Cmp, first: stri
   if (cmp === 'yoy' && mode === 'month') return [addMonths(period, -12)];
   if (cmp !== 'avg') return [stepPeriod(mode, period, -1)];
   const out: string[] = [];
-  for (let p = stepPeriod(mode, period, -1); out.length < (mode === 'month' ? 12 : 100); p = stepPeriod(mode, p, -1)) {
+  for (let p = stepPeriod(mode, period, -1); out.length < (mode === 'week' ? 4 : mode === 'month' ? 12 : 100); p = stepPeriod(mode, p, -1)) {
     if (spanOf(mode, p, startDay).to < first) break;
     out.push(p);
   }
@@ -187,7 +193,7 @@ export function largest(recs: readonly Rec[], { from, to }: Span, kind: 'inc' | 
     .sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount)).slice(0, n);
 }
 
-/** Buckets for the cash-flow chart: each month of a year, or each day of a month. */
+/** Buckets for the cash-flow chart: each month of a year, or each day of a month or week. */
 export function buckets(mode: Mode, period: string, startDay: number): Span[] {
   if (mode === 'year') return monthsOf(mode, period).map(m => ({ from: periodStart(m, startDay), to: periodEnd(m, startDay) }));
   const { from, to } = spanOf(mode, period, startDay), out: Span[] = [];

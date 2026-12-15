@@ -8,6 +8,8 @@ export const monthStart = (m: string) => periodStart(m, startDay());
 export const monthEnd = (m: string) => periodEnd(m, startDay());
 export const monthOf = (date: string) => periodOf(date, startDay());
 export const thisMonth = () => monthOf(today());
+/** The weekday weeks start on: 0 Sunday (the default) or 1 Monday. */
+export const weekStart = () => (db.get('settings', 'week_start_day')?.value === '1' ? 1 : 0);
 
 /** Share of month m that has passed (1 for past months). */
 export function monthFrac(m: string) {
