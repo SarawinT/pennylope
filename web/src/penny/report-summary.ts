@@ -42,7 +42,7 @@ export function reportBrief(s: Statement) {
     if (has) {
       const e = moved(a.exp, b.exp), i = moved(a.inc, b.inc);
       const parts = [e && `spending was ${e} ${esc(s.cmpLabel)}`, i && `income ${i.replace(' on', '')}`].filter(Boolean);
-      if (parts.length) lines.push(['📊', `${parts.join('; ')}${s.days ? ', counting the same stretch' : ''}.`.replace(/^./, c => c.toUpperCase())]);
+      if (parts.length) lines.push(['📊', `${parts.join('; ')}${s.clipped ? ', counting the same stretch' : ''}.`.replace(/^./, c => c.toUpperCase())]);
     }
 
     // where this period stands against earlier ones

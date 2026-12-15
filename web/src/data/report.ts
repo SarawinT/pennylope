@@ -23,9 +23,11 @@ export interface Statement {
   now: Span;
   /** Days counted while the period runs; null once it's over. */
   days: number | null;
-  /** What it's compared with: the periods, their (clipped) spans, a label, and their average. */
+  /** What it's compared with: the periods, their spans, a label, and their average. */
   cmpPeriods: string[];
   cmpSpans: Span[];
+  /** The compared spans are cut to the same first days as this running period (else whole). */
+  clipped: boolean;
   cmpLabel: string;
   sums: PeriodSums;
   cmp: PeriodSums;
@@ -71,13 +73,16 @@ let memoKey = '', memo: Statement;
 export function statement(mode: Mode, cats: Set<string> | null, at?: { period: string; cmp: Cmp }): Statement {
   const want = at?.cmp ?? ui.report.cmp;
   const period = at?.period ?? statementPeriod(mode), cmp = mode === 'year' && want === 'yoy' ? 'prev' : want, sd = startDay(), day = today();
-  const key = [db.getVersion(), mode, period, cmp, scope(), cats ? [...cats].sort().join() : '', sd, day].join('|');
+  const whole = !at && ui.report.whole; // Penny's recaps are of finished periods: nothing to cut
+  const key = [db.getVersion(), mode, period, cmp, whole, scope(), cats ? [...cats].sort().join() : '', sd, day].join('|');
   if (key === memoKey) return memo;
 
   const recs = records(cats), first = recs.find(r => r.flow)?.date || day;
   const span = spanOf(mode, period, sd);
   const cmpPeriods = comparePeriods(mode, period, cmp, first, sd);
-  const c = clip(span, cmpPeriods.map(p => spanOf(mode, p, sd)), day);
+  const fullCmp = cmpPeriods.map(p => spanOf(mode, p, sd)), c = clip(span, fullCmp, day);
+  if (whole) c.cmp = fullCmp;
+  const clipped = !!c.days && !whole && cmpPeriods.length > 0;
   const sums = sumSpan(recs, c.span), cmpSums = average(c.cmp.map(s => sumSpan(recs, s)));
 
   // per-day income and expense, so the chart buckets add up quickly
@@ -93,7 +98,7 @@ export function statement(mode: Mode, cats: Set<string> | null, at?: { period: s
 
   memo = {
     mode, period, cur: currency(), byCat: !!cats, recs, span, now: c.span, days: c.days,
-    cmpPeriods, cmpSpans: c.cmp, cmpLabel: cmpLabel(mode, cmp, cmpPeriods), sums, cmp: cmpSums,
+    cmpPeriods, cmpSpans: c.cmp, clipped, cmpLabel: cmpLabel(mode, cmp, cmpPeriods), sums, cmp: cmpSums,
     buckets: bs, inc: bs.map(b => sumDays(dayInc, b)), exp: bs.map(b => sumDays(dayExp, b)), ghostInc: ghost(dayInc), ghostExp: ghost(dayExp),
     monthSums: mode === 'year' ? bs.map(b => sumSpan(recs, b)) : [],
     walk: walk(recs, c.span), daily, noSpend: noSpend(daily, span, day),
