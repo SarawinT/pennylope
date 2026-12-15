@@ -22,7 +22,6 @@ import { exportButtons, noteCats, statementHtml, statementMount, statementRange,
 const MODE_KEY = 'reportMode';
 const MODES: [ReportMode, string][] = [['explore', 'Explore'], ['month', 'Month'], ['year', 'Year']];
 ui.report.mode = (MODES.find(([m]) => m === localStorage.getItem(MODE_KEY))?.[0]) || 'explore';
-ui.report.whole = localStorage.getItem('reportWhole') === '1'; // as views/statement.ts keeps it
 const modeSeg = () => `<div class="seg" role="group" aria-label="Report">${MODES.map(([m, l]) => `<button data-action="report-mode" data-mode="${m}" class="${ui.report.mode === m ? 'on' : ''}" aria-pressed="${ui.report.mode === m}">${l}</button>`).join('')}</div>`;
 const catPicker = () => `<select class="input" data-action="report-cat" data-clearable aria-label="Category"><option value="">All categories</option>${keyOptions(ui.report.category, scope())}</select>`;
 

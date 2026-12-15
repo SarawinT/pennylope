@@ -205,20 +205,18 @@ function tableCard(s: Statement, kind: Kind) {
     ${has ? `<td class="r num muted">${money(r.b, cur, { noCents: true })}</td><td class="r num ${r.d ? (good(r.d) ? 'good' : 'bad') : 'muted'}">${Math.round(r.d / 100) ? money(r.d, cur, { sign: true, noCents: true }) : '–'}</td><td class="r num hide-narrow ${r.p === null ? 'muted' : good(r.d) ? 'good' : 'bad'}">${r.p === null ? (r.a ? 'new' : '') : pctText(r.p)}</td>` : ''}
     <td class="r hide-narrow"><span class="share"><span style="width:${(r.share * 100).toFixed(1)}%;background:${colorOf(r.k)}"></span></span>${(r.share * 100).toFixed(1)}%</td>
     <td class="r num muted hide-narrow">${r.n}</td></tr>`;
-  const head = (key: SortKey, label: string, cls = 'r', sub = '') => {
+  const head = (key: SortKey, label: string, cls = 'r') => {
     const on = tableSort.key === key;
-    return `<th class="${cls}" ${on ? `aria-sort="${tableSort.asc ? 'ascending' : 'descending'}"` : ''}><button class="th-sort${on ? ' on' : ''}" data-action="st-sort" data-key="${key}">${esc(label)}<span class="sort-ind" aria-hidden="true">${on ? (tableSort.asc ? '▲' : '▼') : ''}</span>${sub ? `<span class="th-sub">${esc(sub)}</span>` : ''}</button></th>`;
+    return `<th class="${cls}" ${on ? `aria-sort="${tableSort.asc ? 'ascending' : 'descending'}"` : ''}><button class="th-sort${on ? ' on' : ''}" data-action="st-sort" data-key="${key}">${esc(label)}<span class="sort-ind" aria-hidden="true">${on ? (tableSort.asc ? '▲' : '▼') : ''}</span></button></th>`;
   };
-  // while the period runs, say which part of the earlier one is counted
-  const cmpSub = !s.clipped ? '' : s.cmpSpans.length === 1 ? `${shortDate(s.cmpSpans[0].from)} → ${shortDate(s.cmpSpans[0].to)}` : `first ${s.days} days of each`;
   const body = sorted.map(r => {
     const sub = subKeys(s, r.k, kind);
     return tr(r, false, '', sub) + (ui.expanded.has(r.k) && sub.length > 1 ? sub.map(x => rowData(x, true)).sort((a, b) => b.a - a.a).map(x => tr(x, true, x.k === r.k ? `${name(r.k)} (other)` : '')).join('') : '');
   }).join('');
   return `<div class="card span-2"><h2><span class="h-em">📋</span>${s.byCat ? 'Categories' : 'Groups'} side by side<span class="spacer"></span>${kindSeg(kind)}</h2>
-    ${keys.length ? `<div class="hm-wrap"><table class="data st-table"><thead><tr>${head('name', s.byCat ? 'Category' : 'Group', '')}${head('now', s.mode === 'month' ? monthLabel(s.period, true) : s.period)}${has ? head('before', s.cmpLabel, 'r', cmpSub) + head('delta', 'Change') + head('pct', '%', 'r hide-narrow') : ''}${head('share', 'Share', 'r hide-narrow')}${head('n', '#', 'r hide-narrow')}</tr></thead>
+    ${keys.length ? `<div class="hm-wrap"><table class="data st-table"><thead><tr>${head('name', s.byCat ? 'Category' : 'Group', '')}${head('now', s.mode === 'month' ? monthLabel(s.period, true) : s.period)}${has ? head('before', s.cmpLabel) + head('delta', 'Change') + head('pct', '%', 'r hide-narrow') : ''}${head('share', 'Share', 'r hide-narrow')}${head('n', '#', 'r hide-narrow')}</tr></thead>
     <tbody>${body}</tbody><tfoot><tr><td><b>Total</b></td><td class="r num"><b>${money(s.sums[kind], cur, { noCents: true })}</b></td>${has ? `<td class="r num muted">${money(s.cmp[kind], cur, { noCents: true })}</td><td class="r num">${money(s.sums[kind] - s.cmp[kind], cur, { sign: true, noCents: true })}</td><td class="r num hide-narrow">${pctText(change(s.sums[kind], s.cmp[kind]))}</td>` : ''}<td class="r hide-narrow">100%</td><td class="r num muted hide-narrow">${kind === 'exp' ? s.sums.ne : s.sums.ni}</td></tr></tfoot></table></div>` : '<div class="empty">Nothing here yet</div>'}
-    ${s.clipped ? `<p class="muted small" style="margin:8px 0 0">${esc(s.cmpLabel)} counts only its first ${s.days} day${s.days === 1 ? '' : 's'}, to match the ${s.days} so far: a bill paid later in it isn't counted. Switch to <i>whole ${s.mode}</i> above to count all of it.</p>` : ''}</div>`;
+    ${s.days && has ? `<p class="muted small" style="margin:8px 0 0">${s.mode === 'month' ? 'This month' : 'This year'} so far (${s.days} day${s.days === 1 ? '' : 's'}) against all of ${esc(s.cmpLabel)}.</p>` : ''}</div>`;
 }
 
 function budgetsCard(s: Statement) {
@@ -286,9 +284,7 @@ export function statementTools(mode: Mode) {
   return `<div class="month-nav"><button class="btn icon" data-action="st-step" data-step="-1" aria-label="Previous ${mode}"><svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></button>
     <span class="label">${esc(mode === 'month' ? monthLabel(p) : p)}<span class="range">${esc(shortDate(sp.from))} – ${esc(shortDate(sp.to))}</span></span>
     <button class="btn icon" data-action="st-step" data-step="1" aria-label="Next ${mode}"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button></div>
-    <select class="input" data-action="st-cmp" aria-label="Compare with">${CMPS[mode].map(([k, l]) => `<option value="${k}" ${cmp === k ? 'selected' : ''}>vs ${l}</option>`).join('')}</select>
-    ${sp.from <= today() && today() <= sp.to ? `<select class="input" data-action="st-whole" aria-label="How much of it to count">
-      <option value="" ${ui.report.whole ? '' : 'selected'}>to the same day</option><option value="1" ${ui.report.whole ? 'selected' : ''}>whole ${mode}</option></select>` : ''}`;
+    <select class="input" data-action="st-cmp" aria-label="Compare with">${CMPS[mode].map(([k, l]) => `<option value="${k}" ${cmp === k ? 'selected' : ''}>vs ${l}</option>`).join('')}</select>`;
 }
 
 export const exportButtons = () => `<span class="st-export"><button class="btn small" data-action="st-csv" title="Download the breakdown as CSV">⤓ CSV</button><button class="btn small" data-action="st-print" title="Print or save as PDF">🖨 Print</button></span>`;
@@ -376,7 +372,6 @@ onClick('st-step', el => {
   render();
 });
 onChange('st-cmp', el => { ui.report.cmp = el.value as typeof ui.report.cmp; render(); });
-onChange('st-whole', el => { ui.report.whole = el.value === '1'; localStorage.setItem('reportWhole', ui.report.whole ? '1' : '0'); render(); });
 onClick('st-kind', el => { ui.report.kind = el.dataset.kind as Kind; render(); });
 onClick('st-sort', (el, e) => {
   e.stopPropagation();
