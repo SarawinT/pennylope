@@ -795,3 +795,6 @@ table.heatmap tr.child td.hm { height: 24px; }
   .hm-wrap { overflow: visible; }
   body { background: #fff; }
 }
+/* the part of an earlier period a running one is compared with, under its column name */
+table.data .th-sort:has(.th-sub) { flex-wrap: wrap; justify-content: flex-end; row-gap: 1px; }
+table.data .th-sub { flex-basis: 100%; text-align: right; font-size: 11px; font-weight: 500; color: var(--text-2); }
