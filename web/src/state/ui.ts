@@ -77,7 +77,7 @@ export const ui: UIState = {
 const here = () => location.hash.replace(/^#\/?/, '').split('?')[0] || '';
 
 /** Open Reports at a month ("YYYY-MM") or year ("YYYY") statement, compared with the one before. */
-export function openStatement(mode: 'month' | 'year', period: string) {
+export function openStatement(mode: 'week' | 'month' | 'year', period: string) {
   Object.assign(ui.report, { mode, [mode]: period, cmp: 'prev', category: '', exactCat: false });
   localStorage.setItem('reportMode', mode); // as views/reports.ts keeps it
   if (here() === 'reports') dispatchEvent(new HashChangeEvent('hashchange')); // already there: redraw

@@ -40,13 +40,21 @@ and a built-in MCP server so Claude can answer questions about your money.
 ### 💸 Everyday money
 - **Accounts in any currency** (THB, USD…) with live balances. Totals are kept per currency. An account is a
   **Saving Account** (everyday money) or a **Stock Account** (see [Stocks](#-stocks)).
-- **Note suggestions.** Start typing a note and the ones you've written before show up (*"cl"* → *Claude Pro*
-  ฿752.68). Pick one and it fills in the note, its category and, if you haven't typed one, last time's amount.
+- **Net worth in your main currency** on Overview: every account added up (a stock account at market prices), with
+  each one's share. Other currencies are converted at today's market rate, checked through the PC, or at a rate you
+  set in **Settings → Currency**. An amount that moves with the market (share prices, an exchange rate) is marked ≈.
+- **Your own Overview:** **Customize Overview** (at the bottom of Overview) shows, hides and reorders its sections,
+  makes half-width cards wide, and adds extras such as **This week** and **Largest expenses**. Every device gets the
+  same layout.
+- **Hide amounts:** the eye on Overview (or <kbd>h</kbd> there) shows Overview's amounts as ฿••••• on that device until
+  you switch it back, for opening the app where others can see the screen. Other pages show amounts as usual.
 - **Quick entry sheet** with a built-in calculator (`120+58`) and a calculator keypad on phones. Press <kbd>n</kbd>
   for a new transaction on desktop.
 - **Smart category suggestions.** Type a note and Penny picks the category you usually use for it (*"dad"* →
   Gifts, *"gas"* → Transportation), with the next best ones a tap away. With no note yet, your most-used categories
   of recent weeks are there instead. It learns from your own history, on the device, offline.
+- **Note suggestions.** Start typing a note and the ones you've written before show up (*"cl"* → *Claude Pro*
+  ฿752.68). Pick one and it fills in the note, its category and, if you haven't typed one, last time's amount.
 - **Quick-add on the phone.** One line on Home: type *"lunch 120"*, *"grab 85 yesterday"*, *"+42000 salary"* or
   *"ข้าว 50 เมื่อวาน"* and Penny reads the amount, date and account, picks the category, shows what she understood,
   and files it on **Add** (with Undo). Long-press the app icon for a **Quick add** shortcut.

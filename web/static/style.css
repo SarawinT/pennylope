@@ -802,3 +802,45 @@ table.heatmap tr.child td.hm { height: 24px; }
 .note-sugg .chip .nt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .note-sugg .chip .amt { color: var(--text-2); font-variant-numeric: tabular-nums; font-size: 12.5px; }
 .note-sugg .chip:not(:has(.ico)) { padding-left: 10px; }
+/* Overview → Net worth: the total, a bar split by account, and each account in the main currency */
+.nw-total { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; margin-bottom: 10px; }
+.nw-total .value { font-size: 28px; font-weight: 700; }
+.nw-bar { display: flex; height: 10px; border-radius: 999px; overflow: hidden; gap: 2px; margin-bottom: 8px; background: var(--surface-2); }
+.nw-bar span { display: block; height: 100%; }
+.nw, .nw .rows, .nw-row { min-width: 0; }
+.nw-row { cursor: pointer; }
+.nw-row .grow { display: flex; flex-direction: column; min-width: 0; }
+.nw-sub { overflow-wrap: anywhere; }
+.nw-amt { white-space: nowrap; }
+.nw-dot { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.nw-amt { display: flex; flex-direction: column; align-items: flex-end; font-weight: 600; }
+.nw-amt .muted { font-weight: 400; }
+.fx-row { margin-top: 12px; }
+.approx { font-weight: 500; opacity: .6; margin-right: .15em; }
+/* Overview: its sections sit in one grid, in the order chosen in "Customize Overview" */
+.home > .brief, .home > .quick, .home > .home-stats { grid-column: 1 / -1; margin: 0; }
+.home-foot { display: flex; justify-content: center; margin: 20px 0 4px; }
+.home-foot .btn { color: var(--text-2); }
+.eye-btn { color: var(--text-2); }
+.eye-btn.on { color: var(--accent); border-color: var(--accent); }
+.home-week { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
+.home-week .value { font-size: 22px; font-weight: 700; margin: 2px 0; }
+/* the Customize Overview sheet */
+.hc-list { list-style: none; margin: 12px 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.hc-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.hc-row.off .hc-em, .hc-row.off .hc-txt { opacity: .5; }
+.hc-row.dragging { opacity: .4; }
+.hc-grip { width: 16px; height: 16px; flex: none; color: var(--text-2); cursor: grab; }
+.hc-main { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; cursor: pointer; }
+.hc-main input { width: 18px; height: 18px; flex: none; accent-color: var(--accent); }
+.hc-em { font-size: 18px; flex: none; }
+.hc-txt { display: flex; flex-direction: column; min-width: 0; }
+.hc-txt .small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hc-wide { min-height: 32px; padding: 4px 10px; font-size: 13px; width: 58px; }
+.hc-wide.on { border-color: var(--accent); color: var(--accent); }
+.hc-wide-gap { width: 58px; flex: none; }
+.hc-move { display: flex; gap: 4px; flex: none; }
+.hc-move .btn.icon { width: 32px; min-height: 32px; padding: 4px; }
+@media (max-width: 899px) {
+  .hc-grip, .hc-wide, .hc-wide-gap { display: none; }
+}

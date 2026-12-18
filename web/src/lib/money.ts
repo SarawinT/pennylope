@@ -2,6 +2,12 @@
 
 const formatters = new Map<string, Intl.NumberFormat>();
 
+/** "Hide amounts": amounts show as their currency sign and dots (฿•••••) while this says so (components/privacy.ts:
+ * on Overview only, when switched on). */
+let hiddenNow: () => boolean = () => false;
+export const setAmountsHidden = (when: boolean | (() => boolean)) => { hiddenNow = typeof when === 'function' ? when : () => when; };
+const DOTS = '•••••';
+
 export interface MoneyOptions {
   /** Show + for positive amounts. */
   sign?: boolean;
@@ -20,6 +26,7 @@ export function money(minor: number, cur = 'THB', opts: MoneyOptions = {}) {
     }
     formatters.set(key, f);
   }
+  if (hiddenNow()) return f.formatToParts(0).filter(p => p.type === 'currency').map(p => p.value).join('') + DOTS;
   return f.format(minor / 100);
 }
 
@@ -30,6 +37,7 @@ export function decimal(v: number, digits = 6) {
 
 /** Compact axis label: 1.5k, 2M. */
 export function short(v: number) {
+  if (hiddenNow()) return v ? '•••' : '0';
   const a = Math.abs(v);
   return (v < 0 ? '-' : '') + (a >= 1e6 ? +(a / 1e6).toFixed(1) + 'M' : a >= 1e3 ? +(a / 1e3).toFixed(1) + 'k' : String(Math.round(a)));
 }

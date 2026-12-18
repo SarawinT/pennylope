@@ -7,6 +7,10 @@ import { phoneSync, syncText } from '../components/sync-indicator.ts';
 import { errMsg, toast } from '../components/toast.ts';
 import * as db from '../data/db.ts';
 import { looksLikeToken, tokenFrom } from '../lib/pairing.ts';
+import { foreignCurrencies, mainCurrency, ownRates, rateFor, setOwnRate } from '../data/fx.ts';
+import { data } from '../data/derived.ts';
+import { parseDecimal } from '../lib/calc.ts';
+import { hideOn } from '../components/privacy.ts';
 import { dateTime, monthLabel, shortDate, today } from '../lib/dates.ts';
 import { $, $maybe, esc, isLocal } from '../lib/dom.ts';
 import { pennyCard } from '../penny/customizer.ts';
@@ -45,6 +49,21 @@ function monthCard() {
     <p class="muted small" style="margin:6px 0 0">${startDay() === 1 ? 'Calendar months.' : `This month (${esc(monthLabel(m))}) runs ${esc(shortDate(monthStart(m)))} – ${esc(shortDate(monthEnd(m)))}. Budgets, the dashboard and “this month” reports follow it.`}</p>
     <label class="field" style="margin-top:12px">Weeks start on<select class="input" data-action="week-start" style="max-width:160px">${['Sunday', 'Monday'].map((d, i) => `<option value="${i}" ${ws === i ? 'selected' : ''}>${d}</option>`).join('')}</select></label>
     <p class="muted small" style="margin:6px 0 0">For the Week report and the calendars.</p>
+  </div>`;
+}
+
+// Net worth's currency, and the rates other currencies are converted at (the market's unless you set one).
+const COMMON = ['THB', 'USD', 'EUR', 'GBP', 'JPY', 'CNY', 'SGD', 'HKD', 'AUD'];
+function currencyCard() {
+  const main = mainCurrency(), all = [...new Set([main, ...data().currencies, ...COMMON])], own = ownRates();
+  const rows = foreignCurrencies(main).map(c => {
+    const r = rateFor(c, main), market = r && r.source !== 'own' ? r.rate : null;
+    return `<label class="field fx-row">1 ${esc(c)} in ${esc(main)}<input class="input num" inputmode="decimal" data-action="fx-rate" data-pair="${esc(c + main)}" value="${own[c + main] ?? ''}" placeholder="${market ? `${market} (market)` : 'market rate'}" autocomplete="off" style="max-width:160px"></label>`;
+  }).join('');
+  return `<div class="card"><h2><span class="h-em">💱</span>Currency</h2>
+    <label class="field">Main currency<select class="input" data-action="main-currency" style="max-width:160px">${all.map(c => `<option value="${esc(c)}" ${c === main ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
+    <p class="muted small" style="margin:6px 0 0">Net worth on Overview adds up every account in it. Each page still shows one account in its own currency.</p>
+    ${rows ? `${rows}<p class="muted small" style="margin:6px 0 0">Leave a rate empty to use today's market rate (checked through your PC). Type one to always use yours.</p>` : ''}
   </div>`;
 }
 
@@ -106,10 +125,13 @@ defineView('settings', {
       </div>
       <div class="card"><h2><span class="h-em">🎨</span>Appearance</h2>
         <div class="seg">${THEMES.map(([k, l]) => `<button data-action="theme" data-theme="${k}" class="t-acc ${theme === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+        <label class="check" style="margin-top:12px"><input type="checkbox" data-action="hide-amounts" ${hideOn() ? 'checked' : ''}> Hide amounts on Overview, on this device <span class="muted small">(shows ฿•••••; the eye on Overview or its <kbd>h</kbd> key switches it too)</span></label>
+        <button class="btn" data-action="home-customize" style="margin-top:12px">Customize Overview</button>
         <h2 style="margin-top:20px"><span class="h-em">📁</span>Data</h2>
         <div class="toolbar" style="margin:0"><label class="btn">Import Money Lover CSV<input type="file" accept=".csv,text/csv" data-action="import" hidden></label><button class="btn" data-action="export">Export CSV</button></div>
         <p class="muted small">Import is safe to repeat: rows already imported are skipped.</p>
       </div>
+      ${currencyCard()}
       <div class="card span-2" id="pair-card"><h2><span class="h-em">📱</span>${isLocal() ? 'Pair a phone' : 'Pairing'}</h2>${isLocal() ? '<div class="muted">Loading…</div>' : pairRemote()}</div>
       ${isLocal() ? `<div class="card span-2"><h2><span class="h-em">🤖</span>AI access (Claude)</h2>
         <p>Claude can read and edit your finances through the built-in MCP server. In a terminal on this PC:</p>
@@ -132,6 +154,14 @@ onClick('sync-now', () => db.syncNow());
 onClick('reset-local', async () => {
   const lost = db.sync.pending ? `\n\n${db.sync.pending} unsynced change(s) on this device will be lost.` : '';
   if (confirm(`Delete this device's local copy and download everything again from the PC?${lost}`)) await db.resetLocal();
+});
+onChange('main-currency', async el => { await db.put('settings', 'main_currency', { value: el.value }); render(); });
+onChange<HTMLInputElement>('fx-rate', async el => {
+  const v = parseDecimal(el.value.trim());
+  if (el.value.trim() && !(v > 0)) { toast('A rate should be a number above 0'); return; }
+  await setOwnRate(el.dataset.pair!, el.value.trim() ? v : null);
+  toast(el.value.trim() ? 'Rate saved' : 'Using the market rate');
+  render();
 });
 onChange('week-start', async el => {
   await db.put('settings', 'week_start_day', { value: el.value === '1' ? '1' : '0' });

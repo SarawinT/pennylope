@@ -2,7 +2,7 @@
 // registers the data-action handlers it owns (app/actions.ts).
 import { startActions } from './app/actions.ts';
 import { noteSync, startLogs } from './app/logs.ts';
-import { render, softRender, startRouter } from './app/router.ts';
+import { render, route, softRender, startRouter } from './app/router.ts';
 import { startDateFields } from './components/date-field.ts';
 import { startAutoEnhance } from './components/dropdown.ts';
 import { sheet } from './components/sheet.ts';
@@ -11,6 +11,7 @@ import { toast } from './components/toast.ts';
 import * as db from './data/db.ts';
 import { txEditor } from './editors/transaction.ts';
 import { focusQuick } from './components/quick-add.ts';
+import { startPrivacy, toggleAmounts } from './components/privacy.ts';
 import { $, isLocal, isTyping } from './lib/dom.ts';
 import { loadBinPath } from './views/settings.ts';
 import { markRecapSeen } from './penny/recap.ts';
@@ -21,6 +22,7 @@ import './views/reports.ts';
 import './views/budgets.ts';
 import './views/manage.ts';
 
+startPrivacy();
 startLogs();
 startActions();
 startRouter();
@@ -34,6 +36,8 @@ document.addEventListener('keydown', e => {
   if ((e.key === 'Enter' || e.key === ' ') && t.matches?.('.cbar, .acc-row, .dl-row.link, .slice.link, .goal-row, .goal-hist .row')) { e.preventDefault(); t.dispatchEvent(new MouseEvent('click', { bubbles: true })); }
   // n: new transaction
   if (e.key === 'n' && !e.ctrlKey && !e.metaKey && !isTyping() && !sheet().open) { e.preventDefault(); txEditor(); }
+  // h, on Overview: hide or show its amounts
+  if (e.key === 'h' && !e.ctrlKey && !e.metaKey && !e.altKey && !isTyping() && !sheet().open && route() === '') { e.preventDefault(); toggleAmounts(); }
 });
 
 // Home-screen shortcuts (long-press the app icon) and the log reminder: #/?quick and #/transactions?new;
