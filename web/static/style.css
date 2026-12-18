@@ -795,3 +795,10 @@ table.heatmap tr.child td.hm { height: 24px; }
   .hm-wrap { overflow: visible; }
   body { background: #fff; }
 }
+/* notes you've written before, under the Note field: the note, then what it was last time */
+.note-wrap { display: grid; gap: 6px; min-width: 0; }
+.note-sugg { margin-top: 0; }
+.note-sugg .chip { max-width: 100%; }
+.note-sugg .chip .nt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.note-sugg .chip .amt { color: var(--text-2); font-variant-numeric: tabular-nums; font-size: 12.5px; }
+.note-sugg .chip:not(:has(.ico)) { padding-left: 10px; }

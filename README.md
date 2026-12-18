@@ -40,6 +40,8 @@ and a built-in MCP server so Claude can answer questions about your money.
 ### 💸 Everyday money
 - **Accounts in any currency** (THB, USD…) with live balances. Totals are kept per currency. An account is a
   **Saving Account** (everyday money) or a **Stock Account** (see [Stocks](#-stocks)).
+- **Note suggestions.** Start typing a note and the ones you've written before show up (*"cl"* → *Claude Pro*
+  ฿752.68). Pick one and it fills in the note, its category and, if you haven't typed one, last time's amount.
 - **Quick entry sheet** with a built-in calculator (`120+58`) and a calculator keypad on phones. Press <kbd>n</kbd>
   for a new transaction on desktop.
 - **Smart category suggestions.** Type a note and Penny picks the category you usually use for it (*"dad"* →
