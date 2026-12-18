@@ -82,3 +82,47 @@ export function nameMatches(note: string, names: string[]): string[] {
   }
   return scored.sort((a, b) => b[1] - a[1]).map(([name]) => name);
 }
+
+// ---- note suggestions -----------------------------------------------------------------------
+
+/** A past entry, for suggesting notes: the note as written, its category key, amount (minor units, positive) and currency. */
+export interface PastEntry { note: string; key: string; amount: number; cur: string; date: string }
+/** A note you've written before, with the category, amount and date of its latest use and how often you used it. */
+export interface NoteSuggestion { note: string; key: string; amount: number; cur: string; last: string; uses: number }
+
+/** Lowercase with single spaces, keeping numbers ("Dune 3", "7-11"): what two notes must share to be the same note. */
+const fold = (s: string) => s.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
+
+/**
+ * Notes you've written before that fit what's typed, best first: all the ones that start with it, then ones where
+ * every typed word starts a word ("pro" → "Claude Pro"); within each, each use counts, weighted down as it ages
+ * (half after a year).
+ * With nothing typed: notes you've used at least twice in the last 90 days, the recent ones first.
+ * Each suggestion carries its latest use, so picking it can fill in that amount and category.
+ */
+export function noteSuggestions(history: readonly PastEntry[], typed: string, today: string, limit = 5): NoteSuggestion[] {
+  const q = fold(typed), qw = q.split(' ');
+  const groups = new Map<string, { s: NoteSuggestion; score: number; tier: number }>();
+  for (const p of history) {
+    const n = fold(p.note);
+    if (!n) continue;
+    const age = ageDays(p.date, today);
+    let w: number, tier = 0;
+    if (!q) {
+      if (age > 90) continue;
+      w = 0.5 ** (age / 30);
+    } else {
+      const words = n.split(' ');
+      tier = n.startsWith(q) ? 2 : qw.every(x => words.some(y => y.startsWith(x))) ? 1 : 0;
+      if (!tier) continue;
+      w = 0.5 ** (age / 365);
+    }
+    const g = groups.get(n);
+    if (!g) { groups.set(n, { s: { note: p.note.trim(), key: p.key, amount: p.amount, cur: p.cur, last: p.date, uses: 1 }, score: w, tier }); continue; }
+    g.score += w;
+    g.s.uses++;
+    if (p.date > g.s.last) Object.assign(g.s, { note: p.note.trim(), key: p.key, amount: p.amount, cur: p.cur, last: p.date });
+  }
+  return [...groups.values()].filter(g => q || g.s.uses >= 2)
+    .sort((a, b) => b.tier - a.tier || b.score - a.score || b.s.uses - a.s.uses || (a.s.last < b.s.last ? 1 : -1)).slice(0, limit).map(g => g.s);
+}

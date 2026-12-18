@@ -8,7 +8,7 @@ import { closeBtn, fields, openSheet, sheet } from '../components/sheet.ts';
 import { toast } from '../components/toast.ts';
 import * as db from '../data/db.ts';
 import { data, inAcc } from '../data/derived.ts';
-import { catSuggestions } from '../data/suggest.ts';
+import { catSuggestions, noteSuggestionsFor, type NoteSugg } from '../data/suggest.ts';
 import { budgetFor, spentFor } from '../data/totals.ts';
 import { parseAmount, parseDecimal } from '../lib/calc.ts';
 import { daysBetween, monthLabel, today } from '../lib/dates.ts';
@@ -127,7 +127,8 @@ export function txEditor(id?: string, preset: TxPreset = {}) {
       <div class="two"><label class="field">Shares<input class="input num" name="qty" inputmode="decimal" autocomplete="off" value="${t?.quantity || ''}" placeholder="0"></label>
         <label class="field"><span id="tx-price-label">${priceLabel(type)}</span><input class="input num" name="price" inputmode="decimal" autocomplete="off" value="${t?.price || ''}" placeholder="0.00"></label></div>
     </div>
-    <label class="field">Note<input class="input" name="note" value="${esc(t?.note ?? preset.note ?? '')}" placeholder="What for? (optional)" autocomplete="off"></label>
+    <div class="note-wrap"><label class="field">Note<input class="input" name="note" value="${esc(t?.note ?? preset.note ?? '')}" placeholder="What for? (optional)" autocomplete="off" aria-controls="note-sugg"></label>
+      <div class="sugg note-sugg" id="note-sugg" role="group" aria-label="Notes you've written before" hidden></div></div>
     <div class="field"><span id="cat-label">Category</span><button type="button" class="input dd-btn cat-btn" id="cat-btn" aria-haspopup="dialog" aria-labelledby="cat-label cat-btn">${chosen()}${CHEV}</button></div>
     <div class="sugg" id="cat-sugg" hidden></div>
     <dialog class="sheet cat-sheet" id="cat-pop" aria-label="Pick a category">
@@ -205,6 +206,42 @@ export function txEditor(id?: string, preset: TxPreset = {}) {
         picked = true;
         refresh();
       });
+      // Notes you've written before, as you type (or, on a new entry, your regular ones): picking one fills
+      // in the note, its category, and the amount it was last time if none is typed yet.
+      const noteEl = $('#note-sugg', form), wrap = $('.note-wrap', form);
+      let notes: NoteSugg[] = [], typedNote = false;
+      const showNotes = () => {
+        const q = f.note.value;
+        notes = t && !typedNote ? [] : noteSuggestionsFor(q, type, accId).filter(n => n.note !== q.trim());
+        noteEl.hidden = !notes.length;
+        noteEl.innerHTML = notes.map((n, i) => `<button type="button" class="chip" data-note="${i}" title="Last used ${esc(n.last)}${n.uses > 1 ? `, ${plural(n.uses, 'time')} in all` : ''}">${n.c ? icon(n.c) : ''}<span class="nt">${esc(n.note)}</span>${n.cur ? `<span class="amt">${esc(money(n.amount, n.cur))}</span>` : ''}</button>`).join('');
+      };
+      const hideNotes = () => { noteEl.hidden = true; };
+      noteEl.addEventListener('pointerdown', e => e.preventDefault()); // keep the note field focused, so tapping a chip doesn't hide them first
+      noteEl.addEventListener('click', e => {
+        const b = (e.target as Element).closest<HTMLElement>('[data-note]'), n = b && notes[+b.dataset.note!];
+        if (!n) return;
+        f.note.value = n.note;
+        if (!parseAmount(f.amount.value) && n.cur === (data().acc.get(accId)?.currency || '')) f.amount.value = (n.amount / 100).toFixed(2).replace(/\.00$/, '');
+        if (n.c) { catId = n.c.id; picked = true; auto = false; }
+        hideNotes();
+        refresh();
+        f.note.focus();
+      });
+      f.note.addEventListener('focus', showNotes);
+      f.note.addEventListener('input', () => { typedNote = true; showNotes(); });
+      f.note.addEventListener('keydown', e => {
+        if (e.key === 'Escape' && !noteEl.hidden) { e.preventDefault(); e.stopPropagation(); hideNotes(); }
+        if (e.key === 'ArrowDown' && !noteEl.hidden) { e.preventDefault(); $maybe<HTMLElement>('[data-note]', noteEl)?.focus(); }
+      });
+      noteEl.addEventListener('keydown', e => {
+        const all = $$<HTMLElement>('[data-note]', noteEl), i = all.indexOf(document.activeElement as HTMLElement);
+        if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { e.preventDefault(); all[Math.min(i + 1, all.length - 1)]?.focus(); }
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { e.preventDefault(); (i > 0 ? all[i - 1] : f.note).focus(); }
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); hideNotes(); f.note.focus(); }
+      });
+      wrap.addEventListener('focusout', e => { if (!wrap.contains(e.relatedTarget as Node | null)) hideNotes(); });
+
       const chipsEl = $('#chips', form), search = $<HTMLInputElement>('#cat-search', form), hintEl = $('#tx-hint', form);
       const catBtn = $<HTMLButtonElement>('#cat-btn', form), pop = $<HTMLDialogElement>('#cat-pop', form);
       const showChosen = () => { catBtn.innerHTML = chosen() + CHEV; };

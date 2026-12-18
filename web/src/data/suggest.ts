@@ -1,25 +1,33 @@
-// Category suggestions for the transaction sheet, from this device's copy of your history.
+// Category and note suggestions for the transaction sheet, from this device's copy of your history.
 import { today } from '../lib/dates.ts';
-import { nameMatches, normNote, suggest, type Past } from '../lib/suggest.ts';
+import { nameMatches, normNote, noteSuggestions, suggest, type Past, type PastEntry } from '../lib/suggest.ts';
 import type { Category, CategoryType } from '../types.ts';
 import * as db from './db.ts';
 import { data, inAcc } from './derived.ts';
 
 let memoV = -1;
 let hist: Record<CategoryType, Past[]> = { expense: [], income: [] };
+let notes: Record<CategoryType, PastEntry[]> = { expense: [], income: [] };
 
 /** Past transactions by category type, keyed by category name so history in one account helps the others. */
 function history(type: CategoryType) {
+  load();
+  return hist[type];
+}
+
+function load() {
   if (memoV !== db.getVersion()) {
     memoV = db.getVersion();
     hist = { expense: [], income: [] };
-    const { txs, cat, ckey } = data();
+    notes = { expense: [], income: [] };
+    const { txs, cat, ckey, acc } = data();
     for (const t of txs) {
       const c = t.transfer_id ? undefined : cat.get(t.category_id);
-      if (c) hist[c.type].push({ note: normNote(t.note || ''), key: ckey(c.id), date: t.date });
+      if (!c) continue;
+      hist[c.type].push({ note: normNote(t.note || ''), key: ckey(c.id), date: t.date });
+      if (t.note?.trim()) notes[c.type].push({ note: t.note, key: ckey(c.id), amount: Math.abs(t.amount), cur: acc.get(t.account_id)?.currency || '', date: t.date });
     }
   }
-  return hist[type];
 }
 
 export interface CatSuggestion { c: Category; uses: number }
@@ -45,4 +53,16 @@ export function catSuggestions(note: string, type: CategoryType, accountId: stri
     for (const name of nameMatches(note, own.map(c => c.name)).slice(0, limit)) list.push({ c: own.find(c => c.name === name)!, uses: 0 });
   }
   return { fromNote, list };
+}
+
+export interface NoteSugg { note: string; amount: number; cur: string; uses: number; last: string; c?: Category }
+
+/** Notes you've written before for this type that fit what's typed, each with its latest amount and its category in this account (if it has one). */
+export function noteSuggestionsFor(typed: string, type: CategoryType, accountId: string, limit = 5): NoteSugg[] {
+  load();
+  const { categories, ckey } = data();
+  return noteSuggestions(notes[type], typed, today(), limit).map(s => ({
+    note: s.note, amount: s.amount, cur: s.cur, uses: s.uses, last: s.last,
+    c: categories.find(c => c.type === type && inAcc(c, accountId) && ckey(c.id) === s.key),
+  }));
 }
