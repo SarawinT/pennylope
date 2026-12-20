@@ -3,7 +3,7 @@
 // Conflicts resolve last-write-wins on (updated_at, device), same as the Go hub.
 import type { Change, RowData, TableName, Tables } from '../types.ts';
 
-export const TABLES: readonly TableName[] = ['settings', 'accounts', 'categories', 'budgets', 'goals', 'transactions', 'goal_entries'];
+export const TABLES: readonly TableName[] = ['settings', 'accounts', 'cards', 'categories', 'budgets', 'goals', 'transactions', 'goal_entries'];
 const isTable = (t: string): t is TableName => (TABLES as readonly string[]).includes(t);
 
 interface StoredRecord {

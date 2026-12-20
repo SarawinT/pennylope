@@ -4,6 +4,7 @@ import { nameMatches, normNote, noteSuggestions, suggest, type Past, type PastEn
 import type { Category, CategoryType } from '../types.ts';
 import * as db from './db.ts';
 import { data, inAcc } from './derived.ts';
+import { cardsOf } from './cards.ts';
 
 let memoV = -1;
 let hist: Record<CategoryType, Past[]> = { expense: [], income: [] };
@@ -25,7 +26,7 @@ function load() {
       const c = t.transfer_id ? undefined : cat.get(t.category_id);
       if (!c) continue;
       hist[c.type].push({ note: normNote(t.note || ''), key: ckey(c.id), date: t.date });
-      if (t.note?.trim()) notes[c.type].push({ note: t.note, key: ckey(c.id), amount: Math.abs(t.amount), cur: acc.get(t.account_id)?.currency || '', date: t.date });
+      if (t.note?.trim()) notes[c.type].push({ note: t.note, key: ckey(c.id), amount: Math.abs(t.amount), cur: acc.get(t.account_id)?.currency || '', date: t.date, card: t.card_id || '' });
     }
   }
 }
@@ -55,7 +56,7 @@ export function catSuggestions(note: string, type: CategoryType, accountId: stri
   return { fromNote, list };
 }
 
-export interface NoteSugg { note: string; amount: number; cur: string; uses: number; last: string; c?: Category }
+export interface NoteSugg { note: string; amount: number; cur: string; uses: number; last: string; c?: Category; /** The card it was paid with last time, if that card is used from this account. */ card: string }
 
 /** Notes you've written before for this type that fit what's typed, each with its latest amount and its category in this account (if it has one). */
 export function noteSuggestionsFor(typed: string, type: CategoryType, accountId: string, limit = 5): NoteSugg[] {
@@ -64,5 +65,13 @@ export function noteSuggestionsFor(typed: string, type: CategoryType, accountId:
   return noteSuggestions(notes[type], typed, today(), limit).map(s => ({
     note: s.note, amount: s.amount, cur: s.cur, uses: s.uses, last: s.last,
     c: categories.find(c => c.type === type && inAcc(c, accountId) && ckey(c.id) === s.key),
+    card: cardsOf(accountId).some(k => k.id === s.card) ? s.card! : '',
   }));
+}
+
+/** The card a note was paid with the last time you wrote it in this account ('' for none): Quick add's default. */
+export function cardForNote(note: string, type: CategoryType, accountId: string) {
+  const want = normNote(note);
+  if (!want) return '';
+  return noteSuggestionsFor(note, type, accountId, 20).find(s => normNote(s.note) === want)?.card || '';
 }

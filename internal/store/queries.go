@@ -53,7 +53,11 @@ type Transaction struct {
 	Price    float64 `json:"price"`
 	// StockSet makes Data write the stock fields even when they are empty (to clear them);
 	// otherwise empty ones are left out, so the stored values stay.
-	StockSet bool   `json:"-"`
+	StockSet bool `json:"-"`
+	// CardID: paid with this credit card ("" = not). CardSet makes Data write it even when empty (to clear it).
+	CardID   string `json:"card_id,omitempty"`
+	CardSet  bool   `json:"-"`
+	Card     string `json:"card,omitempty"`
 	Account  string `json:"account"`
 	Category string `json:"category"`
 	Currency string `json:"currency"`
@@ -66,6 +70,9 @@ func (t Transaction) Data() map[string]any {
 	}
 	if t.StockSet || t.Symbol != "" || t.Quantity != 0 || t.Price != 0 {
 		d["symbol"], d["quantity"], d["price"] = t.Symbol, t.Quantity, t.Price
+	}
+	if t.CardSet || t.CardID != "" {
+		d["card_id"] = t.CardID
 	}
 	return d
 }
@@ -148,6 +155,7 @@ type TxFilter struct {
 	MaxAbs      *int64
 	Currency    string
 	OnlyReport  bool // drop exclude_report rows
+	CardIDs     []string
 	Limit       int
 	Offset      int
 	ID          string
@@ -177,6 +185,12 @@ func (f TxFilter) where() (string, []any) {
 	if len(f.CategoryIDs) > 0 {
 		w = append(w, "t.category_id IN ("+placeholders(len(f.CategoryIDs))+")")
 		for _, v := range f.CategoryIDs {
+			args = append(args, v)
+		}
+	}
+	if len(f.CardIDs) > 0 {
+		w = append(w, "t.card_id IN ("+placeholders(len(f.CardIDs))+")")
+		for _, v := range f.CardIDs {
 			args = append(args, v)
 		}
 	}
@@ -212,7 +226,7 @@ func (f TxFilter) where() (string, []any) {
 }
 
 const txFrom = ` FROM transactions t LEFT JOIN accounts a ON a.id=t.account_id LEFT JOIN categories c ON c.id=t.category_id
-  LEFT JOIN categories p ON p.id=c.parent_id AND p.deleted=0 `
+  LEFT JOIN categories p ON p.id=c.parent_id AND p.deleted=0 LEFT JOIN cards k ON k.id=t.card_id AND t.card_id!='' `
 
 // Transactions returns matching transactions (newest first) and the total match count.
 func (s *Store) Transactions(f TxFilter) ([]Transaction, int, error) {
@@ -224,8 +238,8 @@ func (s *Store) Transactions(f TxFilter) ([]Transaction, int, error) {
 	if f.Limit <= 0 {
 		f.Limit = 50
 	}
-	rows, err := s.db.Query(`SELECT t.id, t.date, t.amount, t.account_id, t.category_id, t.note, t.exclude_report, t.transfer_id, t.symbol, t.quantity, t.price,
-  COALESCE(a.name,''), COALESCE(c.name,''), COALESCE(a.currency,'')`+txFrom+`WHERE `+where+
+	rows, err := s.db.Query(`SELECT t.id, t.date, t.amount, t.account_id, t.category_id, t.note, t.exclude_report, t.transfer_id, t.symbol, t.quantity, t.price, t.card_id,
+  COALESCE(a.name,''), COALESCE(c.name,''), COALESCE(a.currency,''), COALESCE(k.name,'')`+txFrom+`WHERE `+where+
 		` ORDER BY t.date DESC, t.created_at DESC LIMIT ? OFFSET ?`, append(args, f.Limit, f.Offset)...)
 	if err != nil {
 		return nil, 0, err
@@ -234,7 +248,7 @@ func (s *Store) Transactions(f TxFilter) ([]Transaction, int, error) {
 	var out []Transaction
 	for rows.Next() {
 		var t Transaction
-		if err := rows.Scan(&t.ID, &t.Date, &t.Amount, &t.AccountID, &t.CategoryID, &t.Note, &t.ExcludeReport, &t.TransferID, &t.Symbol, &t.Quantity, &t.Price, &t.Account, &t.Category, &t.Currency); err != nil {
+		if err := rows.Scan(&t.ID, &t.Date, &t.Amount, &t.AccountID, &t.CategoryID, &t.Note, &t.ExcludeReport, &t.TransferID, &t.Symbol, &t.Quantity, &t.Price, &t.CardID, &t.Account, &t.Category, &t.Currency, &t.Card); err != nil {
 			return nil, 0, err
 		}
 		out = append(out, t)

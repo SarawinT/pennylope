@@ -1,6 +1,6 @@
 // Lookups and groupings computed from the synced rows, memoized until the data changes.
 import * as db from './db.ts';
-import type { Account, Budget, Category, Goal, GoalEntry, Transaction } from '../types.ts';
+import type { Account, Budget, Card, Category, Goal, GoalEntry, Transaction } from '../types.ts';
 
 export interface TreeRow { c: Category; depth: 0 | 1 }
 
@@ -39,6 +39,9 @@ export interface Derived {
   goals: Goal[];
   /** Goal id → its entries, newest first. */
   goalEntries: Map<string, GoalEntry[]>;
+  /** Credit cards, open ones first. */
+  cards: Card[];
+  card: Map<string, Card>;
 }
 
 let memoV = -1;
@@ -106,7 +109,9 @@ export function data(): Derived {
     goalEntries.get(e.goal_id)!.push(e);
   }
 
-  memo = { accounts, categories, acc, cat, txs, usage, balance, currencies, budgets: db.all('budgets'), kids, groupOf, tree, ckey, gkey, rep, kidKeys, legs, goals, goalEntries };
+  const cards = db.all('cards').slice().sort((a, b) => (+!!a.archived - +!!b.archived) || ((a.sort ?? 0) - (b.sort ?? 0)) || a.name.localeCompare(b.name));
+
+  memo = { accounts, categories, acc, cat, txs, usage, balance, currencies, budgets: db.all('budgets'), kids, groupOf, tree, ckey, gkey, rep, kidKeys, legs, goals, goalEntries, cards, card: new Map(cards.map(c => [c.id, c])) };
   return memo;
 }
 

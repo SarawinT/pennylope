@@ -17,6 +17,8 @@ export interface TxFilter {
   limit: number;
   /** Only trades of this stock symbol ('' or missing = all). */
   symbol?: string;
+  /** Only transactions paid with this credit card ('' or missing = all). */
+  card?: string;
 }
 
 export type ReportPreset = 'this-month' | 'last-month' | '3-months' | '12-months' | 'this-year' | 'last-year' | 'all' | 'custom';
@@ -93,6 +95,6 @@ export function openTransactions() {
 
 /** Show transactions in a date range (from a chart, a breakdown or the briefing). */
 export function showTxRange(from: string, to: string, filter: Partial<TxFilter> = {}) {
-  Object.assign(ui.tx, { mode: 'range', from, to, category: '', exactCat: false, q: '', type: '', limit: 200, symbol: '' }, filter);
+  Object.assign(ui.tx, { mode: 'range', from, to, category: '', exactCat: false, q: '', type: '', limit: 200, symbol: '', card: '' }, filter);
   openTransactions();
 }

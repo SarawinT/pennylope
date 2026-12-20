@@ -86,8 +86,15 @@ test('past notes that start with what is typed come first, then word starts', ()
 
 test('a note carries its latest use: as written then, with that amount and category', () => {
   const [s] = noteSuggestions(notes, 'water', T);
-  assert.deepEqual(s, { note: 'Water Bill', key: 'bills', amount: 5400, cur: 'THB', last: '2026-12-08', uses: 2 });
+  assert.deepEqual(s, { note: 'Water Bill', key: 'bills', amount: 5400, cur: 'THB', last: '2026-12-08', uses: 2, card: '' });
   assert.equal(noteSuggestions(notes, 'claude', T)[0].amount, 75268);
+});
+
+test('a note carries the card it was paid with last time', () => {
+  const paid = [{ note: 'Shoes', key: 'shopping', amount: 120000, cur: 'THB', date: '2026-12-01', card: 'k1' },
+    { note: 'Shoes', key: 'shopping', amount: 99000, cur: 'THB', date: '2026-11-01' }];
+  assert.equal(noteSuggestions(paid, 'sho', T)[0].card, 'k1');
+  assert.equal(noteSuggestions([...paid, { note: 'shoes', key: 'shopping', amount: 50000, cur: 'THB', date: '2026-12-10' }], 'sho', T)[0].card, '');
 });
 
 test('with nothing typed: notes used at least twice lately', () => {

@@ -30,17 +30,22 @@ var Tables = map[string][]string{
 	// transfer_id links the two legs of a transfer between accounts (both carry the same id).
 	// symbol, quantity and price describe a trade in a stock account: quantity units of symbol at
 	// price each (account currency, major units); a positive amount is a buy, a negative one a sell.
-	"transactions": {"date", "amount", "account_id", "category_id", "note", "exclude_report", "created_at", "transfer_id", "symbol", "quantity", "price"},
+	// card_id marks a transaction as paid with a credit card (cards table); the money still leaves the account.
+	"transactions": {"date", "amount", "account_id", "category_id", "note", "exclude_report", "created_at", "transfer_id", "symbol", "quantity", "price", "card_id"},
 	"budgets":      {"category_id", "amount"},
 	"settings":     {"value"}, // id = setting name, e.g. month_start_day
 	// A savings goal in an account. mode "account": progress is the account's balance;
 	// mode "saved": progress is the sum of its goal_entries (money set aside, not moved).
 	"goals":        {"name", "icon", "color", "account_id", "mode", "target", "deadline", "archived", "sort"},
 	"goal_entries": {"goal_id", "date", "amount", "note"}, // amount > 0 adds to a goal, < 0 takes out
+	// A credit card used from an account. Its statement closes on close_day each month and is due on the
+	// next due_day after that; credit_limit is in the account's currency (minor units). paid_until is the
+	// last day of the newest statement marked paid ("YYYY-MM-DD", '' = none).
+	"cards": {"name", "account_id", "color", "close_day", "due_day", "credit_limit", "paid_until", "archived", "sort"},
 }
 
 // TableOrder is the order changes are emitted in (parents before children).
-var TableOrder = []string{"settings", "accounts", "categories", "budgets", "goals", "transactions", "goal_entries"}
+var TableOrder = []string{"settings", "accounts", "cards", "categories", "budgets", "goals", "transactions", "goal_entries"}
 
 const schema = `
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -57,6 +62,7 @@ CREATE TABLE IF NOT EXISTS transactions (
   account_id TEXT NOT NULL DEFAULT '', category_id TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '',
   exclude_report INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL DEFAULT 0,
   transfer_id TEXT NOT NULL DEFAULT '', symbol TEXT NOT NULL DEFAULT '', quantity REAL NOT NULL DEFAULT 0, price REAL NOT NULL DEFAULT 0,
+  card_id TEXT NOT NULL DEFAULT '',
   updated_at INTEGER NOT NULL, device TEXT NOT NULL DEFAULT '', deleted INTEGER NOT NULL DEFAULT 0, seq INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS budgets (
   id TEXT PRIMARY KEY, category_id TEXT NOT NULL DEFAULT '', amount INTEGER NOT NULL DEFAULT 0,
@@ -73,6 +79,12 @@ CREATE TABLE IF NOT EXISTS goal_entries (
   id TEXT PRIMARY KEY, goal_id TEXT NOT NULL DEFAULT '', date TEXT NOT NULL DEFAULT '', amount INTEGER NOT NULL DEFAULT 0,
   note TEXT NOT NULL DEFAULT '',
   updated_at INTEGER NOT NULL, device TEXT NOT NULL DEFAULT '', deleted INTEGER NOT NULL DEFAULT 0, seq INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS cards (
+  id TEXT PRIMARY KEY, name TEXT NOT NULL DEFAULT '', account_id TEXT NOT NULL DEFAULT '', color TEXT NOT NULL DEFAULT '',
+  close_day INTEGER NOT NULL DEFAULT 1, due_day INTEGER NOT NULL DEFAULT 1, credit_limit INTEGER NOT NULL DEFAULT 0,
+  paid_until TEXT NOT NULL DEFAULT '', archived INTEGER NOT NULL DEFAULT 0, sort INTEGER NOT NULL DEFAULT 0,
+  updated_at INTEGER NOT NULL, device TEXT NOT NULL DEFAULT '', deleted INTEGER NOT NULL DEFAULT 0, seq INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS card_seq ON cards(seq);
 CREATE INDEX IF NOT EXISTS set_seq ON settings(seq);
 CREATE INDEX IF NOT EXISTS goal_seq ON goals(seq);
 CREATE INDEX IF NOT EXISTS gent_seq ON goal_entries(seq);
@@ -235,7 +247,7 @@ func migrate(db *sql.DB) error {
 			return err
 		}
 	}
-	for col, def := range map[string]string{"symbol": "TEXT NOT NULL DEFAULT ''", "quantity": "REAL NOT NULL DEFAULT 0", "price": "REAL NOT NULL DEFAULT 0"} {
+	for col, def := range map[string]string{"symbol": "TEXT NOT NULL DEFAULT ''", "quantity": "REAL NOT NULL DEFAULT 0", "price": "REAL NOT NULL DEFAULT 0", "card_id": "TEXT NOT NULL DEFAULT ''"} {
 		ok, err := has("transactions", col)
 		if err != nil {
 			return err
@@ -361,13 +373,13 @@ func (s *Store) Apply(changes []Change) (int, error) {
 		var curD string
 		err := tx.QueryRow(`SELECT updated_at, device FROM `+c.Table+` WHERE id=?`, c.ID).Scan(&curU, &curD)
 		if err == nil && c.Table == "transactions" {
-			// Writers that don't know created_at, transfer_id or the stock fields
+			// Writers that don't know created_at, transfer_id, the stock fields or the card
 			// (older app versions, edits built from scratch) keep the stored values.
 			keep := []string{}
 			if normalize("created_at", c.Data["created_at"]) == int64(0) {
 				keep = append(keep, "created_at")
 			}
-			for _, col := range []string{"transfer_id", "symbol", "quantity", "price"} {
+			for _, col := range []string{"transfer_id", "symbol", "quantity", "price", "card_id"} {
 				if _, ok := c.Data[col]; !ok {
 					keep = append(keep, col)
 				}
@@ -425,7 +437,8 @@ func (s *Store) Apply(changes []Change) (int, error) {
 	return accepted, tx.Commit()
 }
 
-var intCols = map[string]bool{"archived": true, "sort": true, "amount": true, "exclude_report": true, "created_at": true, "target": true}
+var intCols = map[string]bool{"archived": true, "sort": true, "amount": true, "exclude_report": true, "created_at": true, "target": true,
+	"close_day": true, "due_day": true, "credit_limit": true}
 
 // realCols hold decimals (stock quantities and prices).
 var realCols = map[string]bool{"quantity": true, "price": true}

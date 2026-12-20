@@ -13,7 +13,21 @@ export interface Quick {
   dateText: string;
   /** The id of an account named in the text, or ''. */
   account: string;
+  /** Paid with a credit card: the id of one named in the text, '*' for just "card" / "บัตร" (the account's card), or ''. */
+  card: string;
   note: string;
+}
+
+const esc = (s: string) => s.trim().toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const LEAD = '(?:(?:from|on|with|via|using|by|paid with|จาก|ใช้|รูด|จ่ายด้วย)\\s+)?';
+/** Take the first of `names` found in `s` out of it; its id, or ''. */
+function takeName(s: { v: string }, items: { id: string; name: string }[]) {
+  for (const a of items.slice().sort((x, y) => y.name.length - x.name.length)) {
+    const name = esc(a.name);
+    const re = new RegExp(`\\s${LEAD}${name}(?=\\s)`, 'i');
+    if (name && re.test(s.v)) { s.v = s.v.replace(re, ' '); return a.id; }
+  }
+  return '';
 }
 
 const WEEKDAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
@@ -37,16 +51,20 @@ function pastDate(day: number, mon: number, today: string) {
   return '';
 }
 
-/** Read a quick-add line. `accounts` lets an account name in the text pick the account ("taxi 80 wallet"). */
-export function parseQuick(text: string, today: string, accounts: { id: string; name: string }[] = []): Quick {
+/** Read a quick-add line. `accounts` lets an account name in the text pick the account ("taxi 80 wallet"), and
+ * `cards` a credit card ("shoes 1200 ktc"); "card" or "บัตร" alone means paid by card. */
+export function parseQuick(text: string, today: string, accounts: { id: string; name: string }[] = [], cards: { id: string; name: string }[] = []): Quick {
   // Thai words are often typed against the number: "ข้าว50", "50บาท" (Thai letters only: not the ฿ sign)
   let s = ` ${text.normalize('NFKC').replace(/([ก-ฺเ-๛])(\d)/g, '$1 $2').replace(/(\d)([ก-ฺเ-๛])/g, '$1 $2').trim()} `;
-  let account = '';
-  for (const a of accounts.slice().sort((x, y) => y.name.length - x.name.length)) {
-    const name = a.name.trim().toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const re = new RegExp(`\\s(?:(?:from|on|with|via|using|จาก)\\s+)?${name}(?=\\s)`, 'i');
-    if (name && re.test(s)) { account = a.id; s = s.replace(re, ' '); break; }
+  const box = { v: s };
+  // cards first: a card's name can contain a word that is also an account's
+  let card = takeName(box, cards);
+  if (!card) {
+    const any = new RegExp(`\\s${LEAD}(?:credit\\s+card|card|บัตรเครดิต|รูดบัตร|บัตร)(?=\\s)`, 'i');
+    if (any.test(box.v)) { card = '*'; box.v = box.v.replace(any, ' '); }
   }
+  const account = takeName(box, accounts);
+  s = box.v;
   const words = s.trim().split(/\s+/).filter(Boolean);
   const used = new Set<number>();
   let date = '', dateText = '';
@@ -82,5 +100,5 @@ export function parseQuick(text: string, today: string, accounts: { id: string; 
     if (CURRENCY_WORDS.test(words[i - 1] || '')) used.add(i - 1);
   }
   const note = words.filter((_, i) => !used.has(i)).join(' ').replace(/^(for|on|at)\s+/i, '').replace(/\s+(for|on|at)$/i, '').trim();
-  return { amount, income, date: date || today, dateText, account, note };
+  return { amount, income, date: date || today, dateText, account, card, note };
 }

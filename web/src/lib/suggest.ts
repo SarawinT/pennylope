@@ -86,9 +86,9 @@ export function nameMatches(note: string, names: string[]): string[] {
 // ---- note suggestions -----------------------------------------------------------------------
 
 /** A past entry, for suggesting notes: the note as written, its category key, amount (minor units, positive) and currency. */
-export interface PastEntry { note: string; key: string; amount: number; cur: string; date: string }
+export interface PastEntry { note: string; key: string; amount: number; cur: string; date: string; card?: string }
 /** A note you've written before, with the category, amount and date of its latest use and how often you used it. */
-export interface NoteSuggestion { note: string; key: string; amount: number; cur: string; last: string; uses: number }
+export interface NoteSuggestion { note: string; key: string; amount: number; cur: string; last: string; uses: number; card?: string }
 
 /** Lowercase with single spaces, keeping numbers ("Dune 3", "7-11"): what two notes must share to be the same note. */
 const fold = (s: string) => s.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
@@ -118,10 +118,10 @@ export function noteSuggestions(history: readonly PastEntry[], typed: string, to
       w = 0.5 ** (age / 365);
     }
     const g = groups.get(n);
-    if (!g) { groups.set(n, { s: { note: p.note.trim(), key: p.key, amount: p.amount, cur: p.cur, last: p.date, uses: 1 }, score: w, tier }); continue; }
+    if (!g) { groups.set(n, { s: { note: p.note.trim(), key: p.key, amount: p.amount, cur: p.cur, last: p.date, uses: 1, card: p.card || '' }, score: w, tier }); continue; }
     g.score += w;
     g.s.uses++;
-    if (p.date > g.s.last) Object.assign(g.s, { note: p.note.trim(), key: p.key, amount: p.amount, cur: p.cur, last: p.date });
+    if (p.date > g.s.last) Object.assign(g.s, { note: p.note.trim(), key: p.key, amount: p.amount, cur: p.cur, last: p.date, card: p.card || '' });
   }
   return [...groups.values()].filter(g => q || g.s.uses >= 2)
     .sort((a, b) => b.tier - a.tier || b.score - a.score || b.s.uses - a.s.uses || (a.s.last < b.s.last ? 1 : -1)).slice(0, limit).map(g => g.s);

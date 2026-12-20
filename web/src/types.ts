@@ -47,6 +47,25 @@ export interface Transaction {
   symbol?: string;
   quantity?: number;
   price?: number;
+  /** Paid with this credit card (cards table); '' or missing = not. The money still leaves the account. */
+  card_id?: string;
+}
+
+/** A credit card used from an account: its statement closes on close_day each month (later days: the month's
+ * last day) and is due on the next due_day after that. */
+export interface Card {
+  id: string;
+  name: string;
+  account_id: string;
+  color: string;
+  close_day: number;
+  due_day: number;
+  /** In the account's currency (minor units); 0 = none set. */
+  credit_limit: number;
+  /** The last day of the newest statement marked paid ('' = none). */
+  paid_until: string;
+  archived?: boolean;
+  sort?: number;
 }
 
 export interface Budget {
@@ -97,6 +116,7 @@ export interface Tables {
   transactions: Transaction;
   goals: Goal;
   goal_entries: GoalEntry;
+  cards: Card;
 }
 export type TableName = keyof Tables;
 /** What is stored for a row: everything but its id. */

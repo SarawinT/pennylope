@@ -13,6 +13,7 @@ import { briefing } from '../penny/briefing.ts';
 import { mountQuick, quickAdd } from '../components/quick-add.ts';
 import { netWorthCard, netWorthMount } from '../components/networth.ts';
 import { eyeBtn } from '../components/privacy.ts';
+import { cardBlock } from '../components/cards.ts';
 import { homeCustomizer } from '../components/home-customize.ts';
 import { onClick } from '../app/actions.ts';
 import { today } from '../lib/dates.ts';
@@ -76,6 +77,10 @@ const SECTION: Record<string, (c: Ctx, wide: boolean) => string> = {
   spending: ({ cur, m, T, port }, wide) => port
     ? `<div class="card ${span(wide)}"><h2><span class="h-em">💼</span>Portfolio<span class="spacer"></span><a href="#/reports">Details</a></h2>${portDonut(port, cur)}</div>`
     : `<div class="card ${span(wide)}"><h2><span class="h-em">🧾</span>Spending by group<span class="spacer"></span><span class="muted small">${esc(monthLabel(m, true))}</span></h2>${catBars(T, 'exp', cur, 8)}</div>`,
+  cards: (_, wide) => {
+    const ks = data().cards.filter(k => !k.archived);
+    return ks.length ? `<div class="card ${span(wide)}"><h2><span class="h-em">💳</span>Credit cards<span class="spacer"></span><a href="#/manage">Manage</a></h2><div class="cc-list">${ks.map(k => cardBlock(k)).join('')}</div></div>` : '';
+  },
   accounts: ({ sc }, wide) => `<div class="card ${span(wide)}"><h2><span class="h-em">🏦</span>Accounts<span class="spacer"></span><a href="#/manage">Manage</a></h2><div class="rows">
       ${data().accounts.filter(a => !a.archived).map(a => accountRow(a, sc)).join('') || '<div class="empty">No accounts</div>'}</div></div>`,
   budgets: ({ m }, wide) => (data().budgets.length ? `<div class="card ${span(wide)}"><h2><span class="h-em">🎯</span>Budgets<span class="spacer"></span><a href="#/budgets">All</a></h2>${budgetRows(m, 4)}</div>` : ''),

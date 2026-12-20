@@ -1,6 +1,7 @@
 // Pennylope's browser app: entry point. Each page registers itself (views/*), and each feature
 // registers the data-action handlers it owns (app/actions.ts).
 import { startActions } from './app/actions.ts';
+import { startSwipe } from './app/swipe.ts';
 import { noteSync, startLogs } from './app/logs.ts';
 import { render, route, softRender, startRouter } from './app/router.ts';
 import { startDateFields } from './components/date-field.ts';
@@ -23,6 +24,7 @@ import './views/budgets.ts';
 import './views/manage.ts';
 
 startPrivacy();
+startSwipe();
 startLogs();
 startActions();
 startRouter();

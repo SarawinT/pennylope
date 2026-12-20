@@ -1,7 +1,8 @@
 // Quick-add on Overview (phone and desktop): one line like "lunch 120 yesterday". Penny reads the amount, date and account,
 // picks the category from past notes, shows what she understood, and files it on Add (with Undo). Anything
 // she can't tell (no category yet) opens the full sheet with what she read filled in.
-import { catSuggestions } from '../data/suggest.ts';
+import { cardForNote, catSuggestions } from '../data/suggest.ts';
+import { cardsOf } from '../data/cards.ts';
 import { data } from '../data/derived.ts';
 import { defaultAccount, fileTx, txEditor } from '../editors/transaction.ts';
 import { dayLabel, today } from '../lib/dates.ts';
@@ -17,12 +18,15 @@ import { toast } from './toast.ts';
 let draft = '';
 /** A category tapped in the preview, for the note it was chosen for. */
 let chosen: { note: string; id: string } | null = null;
+/** How it was paid, tapped in the preview ('' = cash; null = not tapped: from the text or last time). */
+let paid: string | null = null;
 
 /** Everything Penny read from the line. */
 function read(text: string) {
-  const { accounts, acc } = data();
-  const q = parseQuick(text, today(), accounts.filter(a => !a.archived));
-  const accId = defaultAccount(q.account);
+  const { accounts, acc, cards, card } = data();
+  const q = parseQuick(text, today(), accounts.filter(a => !a.archived), cards.filter(k => !k.archived));
+  // a card named in the text brings its account along
+  const accId = defaultAccount(q.account || (q.card && q.card !== '*' ? card.get(q.card)?.account_id : '') || '');
   // a plus sign means income; so does a note you've only ever used for income ("salary")
   let type: CategoryType = q.income ? 'income' : 'expense';
   let sugg = catSuggestions(q.note, type, accId);
@@ -32,7 +36,11 @@ function read(text: string) {
   }
   const list = sugg.fromNote ? sugg.list : [];
   const catId = chosen && chosen.note === q.note && list.some(s => s.c.id === chosen!.id) ? chosen.id : list[0]?.c.id || '';
-  return { q, accId, cur: acc.get(accId)?.currency || 'THB', type, list, catId };
+  // paid with: tapped in the preview, else named in the text, else as last time with this note
+  const own = cardsOf(accId), ok = (id: string) => own.some(k => k.id === id);
+  const cardId = paid !== null ? (ok(paid) ? paid : '')
+    : q.card === '*' ? own[0]?.id || '' : q.card ? (ok(q.card) ? q.card : '') : cardForNote(q.note, type, accId);
+  return { q, accId, cur: acc.get(accId)?.currency || 'THB', type, list, catId, cards: own, cardId };
 }
 
 export function quickAdd() {
@@ -51,8 +59,10 @@ function preview(root: HTMLElement) {
     `<span class="qp">📅 ${esc(r.q.date === today() ? 'Today' : dayLabel(r.q.date))}</span>`,
     data().accounts.filter(a => !a.archived).length > 1 ? `<span class="qp">🏦 ${esc(acc.get(r.accId)?.name || '')}</span>` : '',
   ];
+  const pay = r.cards.length ? `<div class="sugg qp-pay" role="group" aria-label="Paid with">${[{ id: '', name: 'Cash / debit' }, ...r.cards].map(k =>
+    `<button type="button" class="chip ${k.id === r.cardId ? 'on' : ''}" data-qcard="${esc(k.id)}" aria-pressed="${k.id === r.cardId}">${k.id ? '💳' : '💵'} ${esc(k.name)}</button>`).join('')}</div>` : '';
   const cats = r.list.map(({ c }) => `<button type="button" class="chip ${c.id === r.catId ? 'on' : ''}" data-qcat="${esc(c.id)}" aria-pressed="${c.id === r.catId}">${icon(c)}${esc(c.name)}</button>`).join('');
-  el.innerHTML = `<div class="qp-row">${parts.join('')}</div>`
+  el.innerHTML = `<div class="qp-row">${parts.join('')}</div>` + pay
     + (cats ? `<div class="sugg">${cats}</div>` : `<div class="muted">${r.q.note ? `No category for “${esc(r.q.note)}” yet: Add opens the full form.` : 'Add a word or two so Penny can pick the category.'}</div>`);
 }
 
@@ -63,6 +73,8 @@ export function mountQuick(root: HTMLElement) {
   preview(form);
   input.addEventListener('input', () => { draft = input.value; preview(form); });
   form.addEventListener('click', e => {
+    const k = (e.target as Element).closest<HTMLElement>('[data-qcard]');
+    if (k) { paid = k.dataset.qcard || ''; preview(form); return; }
     const b = (e.target as Element).closest<HTMLElement>('[data-qcat]');
     if (!b) return;
     chosen = { note: read(draft).q.note, id: b.dataset.qcat! };
@@ -73,10 +85,10 @@ export function mountQuick(root: HTMLElement) {
     if (!draft.trim()) { input.focus(); return; }
     const r = read(draft);
     if (r.q.amount === null) { toast('Add how much, like “lunch 120”'); input.focus(); return; }
-    const done = () => { draft = ''; chosen = null; input.value = ''; preview(form); };
+    const done = () => { draft = ''; chosen = null; paid = null; input.value = ''; preview(form); };
     if (!r.catId) {
       // Penny can't tell the category: the full form, with what she read
-      txEditor(undefined, { type: r.type, amount: String(r.q.amount), date: r.q.date, account: r.accId, note: r.q.note });
+      txEditor(undefined, { type: r.type, amount: String(r.q.amount), date: r.q.date, account: r.accId, note: r.q.note, card: r.cardId });
       done();
       return;
     }
@@ -84,7 +96,7 @@ export function mountQuick(root: HTMLElement) {
     input.blur();
     await fileTx({
       date: r.q.date, amount: Math.round(r.q.amount * 100) * (r.type === 'income' ? 1 : -1), account_id: r.accId,
-      category_id: r.catId, note: r.q.note, exclude_report: false, created_at: Date.now(),
+      category_id: r.catId, note: r.q.note, exclude_report: false, created_at: Date.now(), card_id: r.cardId,
     });
   });
 }

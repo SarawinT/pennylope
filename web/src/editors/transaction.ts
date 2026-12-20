@@ -21,6 +21,7 @@ import { scope } from '../state/scope.ts';
 import { strip, type CategoryType, type RowData } from '../types.ts';
 import { transferEditor, typeSeg, type TransferPreset } from './transfer.ts';
 import { markNew } from '../app/motion.ts';
+import { statusOf } from '../data/cards.ts';
 
 interface TxForm {
   amount: HTMLInputElement;
@@ -61,7 +62,7 @@ export function toTx(type: CategoryType, p: TransferPreset) {
 }
 
 /** Values to start a new transaction with. */
-export interface TxPreset { type?: CategoryType; amount?: string; date?: string; account?: string; note?: string; category?: string }
+export interface TxPreset { type?: CategoryType; amount?: string; date?: string; account?: string; note?: string; category?: string; card?: string }
 
 /** The account a new transaction starts in: the one asked for, the account shown, the last one used, or the first. */
 export function defaultAccount(preferred = '') {
@@ -83,6 +84,8 @@ export async function fileTx(rec: RowData<'transactions'>) {
     if (left.rest >= 0) msg += ` ${money(left.rest, cur)} left for ${left.name}${left.m === thisMonth() ? ' this month' : ` in ${monthLabel(left.m)}`}.`;
     else { msg += ` ${left.name} is now ${money(-left.rest, cur)} over budget.`; mood = 'shocked'; }
   }
+  const k = rec.card_id ? data().card.get(rec.card_id) : undefined;
+  if (k) msg += ` On ${k.name}: ${money(statusOf(k).current.total, cur)} this statement so far.`;
   toast(msg, { label: 'Undo', run: () => db.remove('transactions', newId) }, mood);
 }
 
@@ -97,6 +100,14 @@ export function txEditor(id?: string, preset: TxPreset = {}) {
   let auto = false; // catId came from a suggestion, so it goes again if the note stops matching
   const defAcc = t?.account_id || defaultAccount(preset.account);
   let accId = defAcc;
+  // paid with a credit card ('' = not): one of the cards used from this account
+  let cardId = t ? t.card_id || '' : preset.card || '';
+  const payOpts = () => {
+    const ks = data().cards.filter(k => k.account_id === accId && (!k.archived || k.id === cardId));
+    if (!ks.length || isStock(accId)) return '';
+    return [['', '💵 Cash / debit'], ...ks.map(k => [k.id, `💳 ${k.name}`])].map(([id, l]) =>
+      `<button type="button" data-card="${esc(id)}" class="${id === cardId ? 'on' : ''}" aria-pressed="${id === cardId}">${esc(l)}</button>`).join('');
+  };
 
   // Groups with their sub-categories underneath, as on Categories & Accounts.
   // A search matches a group by its own or its children's names, and a child by its own or its group's.
@@ -119,7 +130,7 @@ export function txEditor(id?: string, preset: TxPreset = {}) {
   openSheet(`
     <div class="sheet-head">${scene('add', 48)}<h3>${t ? 'Edit transaction' : 'New transaction'}</h3>${closeBtn}</div>
     ${t ? '' : `<p class="muted small sheet-sub">${esc(penny().name)} files it and tells you what's left in the budget.</p>`}
-    ${t ? `<div class="seg" id="tx-type">${(['expense', 'income'] as const).map(k => `<button type="button" data-type="${k}" class="t-${k.slice(0, 3)} ${type === k ? 'on' : ''}">${k === 'expense' ? '📤 Expense' : '📥 Income'}</button>`).join('')}</div>` : typeSeg(type)}
+    ${t ? `<div class="seg seg-full" id="tx-type">${(['expense', 'income'] as const).map(k => `<button type="button" data-type="${k}" class="t-${k.slice(0, 3)} ${type === k ? 'on' : ''}">${k === 'expense' ? '📤 Expense' : '📥 Income'}</button>`).join('')}</div>` : typeSeg(type)}
     <div class="amount-wrap"><span class="cur" id="tx-cur">${esc(acc.get(defAcc)?.currency || 'THB')}</span>
       <input class="amount-input num t-${type.slice(0, 3)}" name="amount" inputmode="decimal" autocomplete="off" placeholder="0.00" aria-label="Amount" value="${t ? (Math.abs(t.amount) / 100).toFixed(2).replace(/\.00$/, '') : esc(preset.amount || '')}"></div>
     <div id="tx-stock" ${isStock(defAcc) ? '' : 'hidden'}>
@@ -138,6 +149,7 @@ export function txEditor(id?: string, preset: TxPreset = {}) {
     </dialog>
     <div class="two"><label class="field">Date${dateField(t?.date || preset.date || today(), 'name="date" required')}</label>
       <label class="field">Account<select class="input" name="account">${accounts.filter(a => !a.archived || a.id === defAcc).map(a => `<option value="${esc(a.id)}" ${a.id === defAcc ? 'selected' : ''}>${esc(a.name)} (${esc(a.currency)})</option>`).join('')}</select></label></div>
+    <div class="field" id="tx-pay-field" ${payOpts() ? '' : 'hidden'}><span id="tx-pay-label">Paid with</span><div class="seg pay-seg" id="tx-pay" role="group" aria-labelledby="tx-pay-label">${payOpts()}</div></div>
     <label class="check small"><input type="checkbox" name="excl" ${t?.exclude_report ? 'checked' : ''}> Exclude from reports</label>
     <div class="penny-note" id="tx-hint" aria-live="polite" hidden></div>
     <div class="actions">${t ? '<button class="btn danger left" value="delete" formnovalidate>Delete</button>' : ''}<button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="save">Save</button></div>`,
@@ -172,6 +184,7 @@ export function txEditor(id?: string, preset: TxPreset = {}) {
         exclude_report: f.excl.checked,
         created_at: t?.created_at || Date.now(),
         ...stock,
+        card_id: isStock(f.account.value) || !data().cards.some(k => k.id === cardId && k.account_id === f.account.value) ? '' : cardId,
       };
       if (!t) { await fileTx(rec); return; }
       localStorage.setItem(LAST_ACCOUNT, rec.account_id);
@@ -224,6 +237,7 @@ export function txEditor(id?: string, preset: TxPreset = {}) {
         f.note.value = n.note;
         if (!parseAmount(f.amount.value) && n.cur === (data().acc.get(accId)?.currency || '')) f.amount.value = (n.amount / 100).toFixed(2).replace(/\.00$/, '');
         if (n.c) { catId = n.c.id; picked = true; auto = false; }
+        cardId = n.card; // paid the same way as last time
         hideNotes();
         refresh();
         f.note.focus();
@@ -274,7 +288,14 @@ export function txEditor(id?: string, preset: TxPreset = {}) {
         hintEl.classList.toggle('over', left.rest < 0);
         hintEl.hidden = false;
       };
-      const refresh = () => { chipsEl.innerHTML = chips(); filter(); showChosen(); hint(); suggest(); stockHint(); };
+      const showPay = () => { const h = payOpts(); $('#tx-pay', form).innerHTML = h; $('#tx-pay-field', form).hidden = !h; };
+      const refresh = () => { chipsEl.innerHTML = chips(); filter(); showChosen(); hint(); suggest(); stockHint(); showPay(); };
+      $('#tx-pay', form).addEventListener('click', e => {
+        const b = (e.target as Element).closest<HTMLElement>('[data-card]');
+        if (!b) return;
+        cardId = b.dataset.card || '';
+        showPay();
+      });
       // stock accounts: the price says buy or sell, and a buy shows the shares its amount gets
       const stockHint = () => {
         $('#tx-price-label', form).textContent = priceLabel(type);
@@ -319,6 +340,7 @@ export function txEditor(id?: string, preset: TxPreset = {}) {
         const cur = data().cat.get(catId);
         if (cur && !inAcc(cur, accId)) catId = data().categories.find(c => inAcc(c, accId) && c.type === cur.type && c.name.toLowerCase() === cur.name.toLowerCase())?.id || '';
         if (!catId) picked = false;
+        if (data().card.get(cardId)?.account_id !== accId) cardId = '';
         refresh();
       });
       hint();
