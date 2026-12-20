@@ -65,6 +65,7 @@ func txProps() map[string]any {
 		"symbol":         str("Stock accounts: the stock or fund symbol, e.g. NVDA. Empty string clears the stock fields"),
 		"quantity":       num("Stock accounts: number of shares or units (may be fractional)"),
 		"price":          num("Stock accounts: price per share in the account's currency (buy price for income, sell price for expense)"),
+		"card":           str("Paid with this credit card (name or id, see list_cards); empty string clears it. The money still leaves the account"),
 	}
 }
 
@@ -83,6 +84,7 @@ func All() []Tool {
 				"query":      str("Text to match in note or category name"),
 				"type":       enum("Only income, only expense, or only transfers between accounts (income and expense leave transfers out)", "expense", "income", "transfer"),
 				"min_amount": num("Minimum absolute amount"), "max_amount": num("Maximum absolute amount"),
+				"card":  str("Only transactions paid with this credit card (name or id)"),
 				"limit": num("Max results (default 50, max 500)"), "offset": num("Skip this many results"),
 			}), handler: searchTransactions},
 		{Name: "add_transaction", Description: "Record one income or expense. For money moved between two accounts use add_transfer instead.",
@@ -141,6 +143,7 @@ func All() []Tool {
 			handler:     updateAccount},
 	}
 	list = append(list, transferTools()...)
+	list = append(list, cardTools()...)
 	return append(list, goalTools()...)
 }
 
@@ -324,11 +327,12 @@ type txOut struct {
 	Symbol   string  `json:"symbol,omitempty"`
 	Quantity float64 `json:"quantity,omitempty"`
 	Price    float64 `json:"price,omitempty"`
+	Card     string  `json:"card,omitempty"`
 }
 
 func outTx(t store.Transaction) txOut {
 	o := txOut{ID: t.ID, Date: t.Date, Amount: toMajor(t.Amount), Currency: t.Currency, Account: t.Account, Category: t.Category, Note: t.Note, Excluded: t.ExcludeReport,
-		Symbol: t.Symbol, Quantity: t.Quantity, Price: t.Price}
+		Symbol: t.Symbol, Quantity: t.Quantity, Price: t.Price, Card: t.Card}
 	if t.TransferID != "" {
 		o.TransferID, o.Category, o.Excluded = t.TransferID, "Transfer", false
 	}
@@ -435,6 +439,7 @@ type searchArgs struct {
 	Offset    int      `json:"offset"`
 	Currency  string   `json:"currency"`
 	GroupBy   string   `json:"group_by"`
+	Card      string   `json:"card"`
 }
 
 func (a searchArgs) filter(s *store.Store) (store.TxFilter, error) {
@@ -456,6 +461,13 @@ func (a searchArgs) filter(s *store.Store) (store.TxFilter, error) {
 			return f, err
 		}
 		f.CategoryIDs = ids
+	}
+	if a.Card != "" {
+		c, err := resolveCard(s, a.Card)
+		if err != nil {
+			return f, err
+		}
+		f.CardIDs = []string{c.ID}
 	}
 	if a.MinAmount != nil {
 		v := toMinor(math.Abs(*a.MinAmount))
@@ -501,6 +513,7 @@ type txArgs struct {
 	Symbol        *string  `json:"symbol"`
 	Quantity      *float64 `json:"quantity"`
 	Price         *float64 `json:"price"`
+	Card          *string  `json:"card"`
 }
 
 func catType(s *store.Store, id string) string {
@@ -602,6 +615,26 @@ func (a txArgs) apply(s *store.Store, t *store.Transaction, isNew bool) error {
 			return fmt.Errorf("price can't be negative")
 		}
 		t.Price, t.StockSet = *a.Price, true
+	}
+	if a.Card != nil {
+		t.CardID, t.CardSet = "", true
+		if strings.TrimSpace(*a.Card) != "" {
+			c, err := resolveCard(s, *a.Card)
+			if err != nil {
+				return err
+			}
+			t.CardID = c.ID
+		}
+	}
+	if t.CardID != "" {
+		// a card belongs to one account: moving the transaction elsewhere drops it
+		c, err := resolveCard(s, t.CardID)
+		if err != nil || c.AccountID != t.AccountID {
+			if a.Card != nil && strings.TrimSpace(*a.Card) != "" {
+				return fmt.Errorf("card %q is used from another account", *a.Card)
+			}
+			t.CardID, t.CardSet = "", true
+		}
 	}
 	if t.CategoryID == "" {
 		return fmt.Errorf("category is required")

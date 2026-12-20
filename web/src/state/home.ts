@@ -12,6 +12,7 @@ export const SECTIONS: readonly Omit<Section, 'wide'>[] = [
   { id: 'networth', name: 'Net worth', em: '🌐', about: 'Every account added up in your main currency', on: true, canWide: false },
   { id: 'chart', name: 'Income vs expense chart', em: '📈', about: 'Per day of the month (invested over time for stocks)', on: true, canWide: false },
   { id: 'spending', name: 'Spending by group', em: '🧾', about: "The month's biggest groups (holdings for stocks)", on: true, canWide: true },
+  { id: 'cards', name: 'Credit cards', em: '💳', about: "This statement, the last one and when it's due, the limit used", on: true, canWide: true },
   { id: 'accounts', name: 'Accounts', em: '🏦', about: 'Each account and its balance', on: true, canWide: true },
   { id: 'budgets', name: 'Budgets', em: '🎯', about: "This month's budgets", on: true, canWide: true },
   { id: 'goals', name: 'Goals', em: '🚩', about: 'Savings goals and how close they are', on: true, canWide: true },
@@ -22,14 +23,17 @@ export const SECTIONS: readonly Omit<Section, 'wide'>[] = [
 
 type Saved = { id: string; on: boolean; wide?: boolean }[];
 
-/** The layout as saved, with any section added to the app since then put at the end with its default. */
+/** The layout as saved, with any section added to the app since then placed after the one it follows by default. */
 export function homeLayout(): Section[] {
   let saved: Saved = [];
   try { saved = JSON.parse(db.get('settings', 'home_layout')?.value || '[]'); } catch { /* the default */ }
   const byId = new Map(SECTIONS.map(s => [s.id, s]));
   const out: Section[] = [];
   for (const s of saved) { const d = byId.get(s.id); if (d) { out.push({ ...d, on: !!s.on, wide: !!s.wide && d.canWide }); byId.delete(s.id); } }
-  for (const d of byId.values()) out.push({ ...d, wide: false });
+  for (const d of byId.values()) {
+    const i = SECTIONS.indexOf(d), before = SECTIONS.slice(0, i).reverse().find(x => out.some(o => o.id === x.id));
+    out.splice(before ? out.findIndex(o => o.id === before.id) + 1 : 0, 0, { ...d, wide: false });
+  }
   return out;
 }
 

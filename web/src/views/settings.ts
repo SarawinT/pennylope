@@ -97,11 +97,20 @@ async function showPairing(root: HTMLElement) {
   } catch { /* not local after all */ }
 }
 
+/** "3 accounts · 2 cards · 48 categories" for the phone's way in to Categories & Accounts. */
+function manageSummary() {
+  const { accounts, cards, categories } = data(), n = (k: number, w: string) => `${k} ${w}${k === 1 ? '' : 's'}`;
+  return [n(accounts.filter(a => !a.archived).length, 'account'), cards.some(k => !k.archived) ? n(cards.filter(k => !k.archived).length, 'card') : 'add a credit card', n(categories.length, 'category').replace('categorys', 'categories')].join(' · ');
+}
+
 defineView('settings', {
   noFab: true,
   html() {
     const s = db.sync, theme = localStorage.getItem('theme') || 'system';
     return `<div class="page-head">${scene('settings', 56)}<h1>Settings</h1>${phoneSync()}</div>
+    <a href="#/manage" class="card manage-link phone-only" aria-label="Categories, accounts and credit cards">
+      <span class="manage-ico" aria-hidden="true">🗂️</span><span class="grow"><b>Categories, accounts &amp; credit cards</b>
+      <span class="muted small">${manageSummary()}</span></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></a>
     <div class="grid cols-2">
       ${pennyCard()}
       <div class="card"><h2><span class="h-em">🔄</span>Sync</h2>
@@ -115,7 +124,6 @@ defineView('settings', {
         </div>
         <p id="version-note" class="muted small" hidden>The PC has a newer version. Close and reopen the app to update.</p>
         <div class="actions" style="margin-top:10px"><button class="btn danger left" data-action="reset-local">Reload from PC</button><button class="btn primary" data-action="sync-now">Sync now</button></div>
-        <a href="#/manage" class="btn" style="margin-top:12px;width:100%;text-decoration:none">Categories &amp; Accounts</a>
       </div>
       ${monthCard()}
       ${notificationsCard()}

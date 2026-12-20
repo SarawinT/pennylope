@@ -6,6 +6,8 @@ import * as db from '../data/db.ts';
 import { curOf, data } from '../data/derived.ts';
 import { budgetStatus, totals } from '../data/totals.ts';
 import { goalStatuses } from '../data/goals.ts';
+import { statusOf } from '../data/cards.ts';
+import '../components/cards.ts';
 import { addDays, daysBetween, today, weekdayDate } from '../lib/dates.ts';
 import { esc } from '../lib/dom.ts';
 import { money } from '../lib/money.ts';
@@ -67,6 +69,26 @@ export function briefing() {
       : { key: `budget:${r.c.id}:near`, em: '⚠️', text: `${r.c.name} is at ${Math.round(r.p * 100)}% of budget, with ${plural(left, 'day')} to ${payday}.`, cta: budgetsLink });
   }
   if (!risky.length && rows.length) items.push({ key: 'budgets-ok', em: '✅', text: `All ${rows.length} budget${rows.length === 1 ? ' is' : 's are'} on track.`, cta: budgetsLink });
+
+  // credit cards: a statement due within five days (or late) that isn't marked paid, or a limit nearly used up
+  for (const k of data().cards.filter(k => !k.archived)) {
+    const s = statusOf(k), kc = data().acc.get(k.account_id)?.currency || cur;
+    const pay = `<button class="link" data-action="card-paid" data-id="${esc(k.id)}">Mark paid</button>`;
+    if (s.unpaid && s.toDue <= 5) {
+      const key = `card-due:${k.id}:${s.last.to}:${s.toDue < 0 ? 'late' : 'soon'}`;
+      if (!gone.has(key)) mood = 'shocked';
+      items.push({ key, em: '💳', cta: pay,
+        text: s.toDue < 0 ? `Your ${k.name} bill of ${money(s.last.total, kc)} was due ${weekdayDate(s.last.due)}. Paid it already? Mark it paid.`
+          : `Your ${k.name} bill of ${money(s.last.total, kc)} is due ${s.toDue === 0 ? 'today' : s.toDue === 1 ? 'tomorrow' : `on ${weekdayDate(s.last.due)}`}.` });
+    }
+    if (s.used !== null && s.used >= 0.8) {
+      const key = `card-limit:${k.id}:${s.current.to}:${s.used >= 1 ? 'over' : 'near'}`;
+      if (!gone.has(key)) mood = 'shocked';
+      items.push({ key, em: '💳', cta: '<a href="#/manage">See cards</a>',
+        text: s.used >= 1 ? `${k.name} is over its limit: ${money(s.owed, kc)} owed on ${money(k.credit_limit, kc, { noCents: true })}.`
+          : `${k.name} has ${Math.round(s.used * 100)}% of its limit in use (${money(s.owed, kc)} of ${money(k.credit_limit, kc, { noCents: true })}).` });
+    }
+  }
 
   // payday and pace
   const T = totals(from, to, cur);

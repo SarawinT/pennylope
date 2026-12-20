@@ -28,7 +28,7 @@ interface TransferForm {
 export interface TransferPreset { amount?: string; date?: string; from?: string; to?: string; note?: string }
 
 /** The type switch shared with the transaction sheet: Expense / Income / Transfer. */
-export const typeSeg = (on: 'expense' | 'income' | 'transfer') => `<div class="seg seg-3" id="tx-type">${([['expense', '📤 Expense', 'exp'], ['income', '📥 Income', 'inc'], ['transfer', '🔁 Transfer', 'acc']] as const)
+export const typeSeg = (on: 'expense' | 'income' | 'transfer') => `<div class="seg seg-full" id="tx-type">${([['expense', '📤 Expense', 'exp'], ['income', '📥 Income', 'inc'], ['transfer', '🔁 Transfer', 'acc']] as const)
   .map(([k, l, c]) => `<button type="button" data-type="${k}" class="t-${c} ${on === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
 
 const fmtAmount = (minor: number) => (Math.abs(minor) / 100).toFixed(2).replace(/\.00$/, '');

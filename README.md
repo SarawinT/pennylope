@@ -48,6 +48,12 @@ and a built-in MCP server so Claude can answer questions about your money.
   same layout.
 - **Hide amounts:** the eye on Overview (or <kbd>h</kbd> there) shows Overview's amounts as ฿••••• on that device until
   you switch it back, for opening the app where others can see the screen. Other pages show amounts as usual.
+- **Credit cards.** Add a card in **Categories & Accounts** (statement closing day, due day, limit), then mark a
+  transaction **Paid with** it. The money leaves the account right away, as before; the card adds up each statement:
+  what's on the last one and when it's due (**Mark paid** once you've paid it), this cycle so far, how much of the
+  limit is in use, and the last six statements. Penny reminds you a few days before a bill is due. Quick add picks the
+  card when you name it or write *"card"* / *"บัตร"* (*"shoes 1200 ktc"*), and a note you paid by card before
+  suggests the same card.
 - **Quick entry sheet** with a built-in calculator (`120+58`) and a calculator keypad on phones. Press <kbd>n</kbd>
   for a new transaction on desktop.
 - **Smart category suggestions.** Type a note and Penny picks the category you usually use for it (*"dad"* →

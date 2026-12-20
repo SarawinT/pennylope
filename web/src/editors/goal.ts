@@ -127,7 +127,7 @@ export function entryEditor(goalId: string, sign: 1 | -1 = 1, entryId?: string) 
   const st = goalStatus(g), cur = st.cur;
   openSheet(`<div class="sheet-head">${scene('budgets', 48)}<h3>${esc(g.icon)} ${esc(g.name)}</h3>${closeBtn}</div>
     <p class="muted small sheet-sub">${money(st.progress, cur)} of ${money(g.target, cur)} set aside in ${esc(data().acc.get(g.account_id)?.name || '')}. Nothing moves between accounts.</p>
-    <div class="seg" id="e-dir">${([[1, '🐷 Set aside', 'inc'], [-1, '↩️ Take out', 'exp']] as const).map(([d, l, c]) => `<button type="button" data-dir="${d}" class="t-${c} ${dir === d ? 'on' : ''}">${l}</button>`).join('')}</div>
+    <div class="seg seg-full" id="e-dir">${([[1, '🐷 Set aside', 'inc'], [-1, '↩️ Take out', 'exp']] as const).map(([d, l, c]) => `<button type="button" data-dir="${d}" class="t-${c} ${dir === d ? 'on' : ''}">${l}</button>`).join('')}</div>
     <div class="amount-wrap"><span class="cur">${esc(cur)}</span><input class="amount-input num t-${dir > 0 ? 'inc' : 'exp'}" name="amount" inputmode="decimal" autocomplete="off" placeholder="0.00" aria-label="Amount" value="${e ? Math.abs(e.amount) / 100 : ''}"></div>
     <div class="two"><label class="field">Date${dateField(e?.date || today(), 'name="date" required')}</label>
       <label class="field">Note<input class="input" name="note" value="${esc(e?.note || '')}" placeholder="Optional"></label></div>

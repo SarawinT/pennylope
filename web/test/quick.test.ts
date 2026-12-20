@@ -56,3 +56,16 @@ test('an account named in the text', () => {
 test('no amount', () => {
   assert.deepEqual(q('lunch'), [null, 'lunch', T, false, '']);
 });
+
+test('paid with a credit card: its name, or just "card"', () => {
+  const acc = [{ id: 'a1', name: 'My Money' }], cards = [{ id: 'k1', name: 'KTC' }, { id: 'k2', name: 'KBank Visa' }];
+  const c = (s: string) => { const r = parseQuick(s, T, acc, cards); return [r.amount, r.note, r.card, r.account]; };
+  assert.deepEqual(c('shoes 1200 ktc'), [1200, 'shoes', 'k1', '']);
+  assert.deepEqual(c('lunch 120 with kbank visa'), [120, 'lunch', 'k2', '']);
+  assert.deepEqual(c('grab 85 card'), [85, 'grab', '*', '']);
+  assert.deepEqual(c('ข้าว 50 บัตร'), [50, 'ข้าว', '*', '']);
+  assert.deepEqual(c('ของ 300 รูดบัตร'), [300, 'ของ', '*', '']);
+  assert.deepEqual(c('taxi 80 by credit card from my money'), [80, 'taxi', '*', 'a1']);
+  assert.deepEqual(c('cardigan 900'), [900, 'cardigan', '', '']); // a word that starts with "card" is just a note
+  assert.deepEqual(c('lunch 120'), [120, 'lunch', '', '']);
+});

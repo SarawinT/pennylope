@@ -844,3 +844,61 @@ table.heatmap tr.child td.hm { height: 24px; }
 @media (max-width: 899px) {
   .hc-grip, .hc-wide, .hc-wide-gap { display: none; }
 }
+/* Reports: the period and filter bar stays at the top while you scroll */
+.sticky-mark { height: 0; }
+.sticky-bar { position: sticky; top: 0; z-index: 20; background: var(--page); margin: 0 -28px 16px; padding: 10px 28px; transition: box-shadow .15s; }
+.sticky-bar.stuck { box-shadow: 0 8px 16px -12px rgba(0, 0, 0, .45); border-bottom: 1px solid var(--border); }
+@media (max-width: 899px) {
+  .sticky-bar { margin: 0 -14px 12px; padding: 8px 14px; }
+  .sticky-bar.stuck { padding-top: calc(8px + env(safe-area-inset-top)); }
+  /* on a phone, once stuck, keep only the period: the stepper (or the range picker in Explore) */
+  .sticky-bar.stuck > :not(.month-nav):not([data-action="report-preset"]) { display: none !important; }
+  .sticky-bar.stuck > [data-action="report-preset"] { flex: 1 1 100%; }
+}
+@media print { .sticky-bar { position: static; } }
+/* Credit cards (Categories & Accounts, Overview) */
+.manage-col { display: grid; gap: 16px; align-content: start; min-width: 0; }
+.cc-list { display: grid; gap: 12px; }
+.cc { border: 1px solid var(--border); border-left: 4px solid var(--cc); border-radius: 12px; padding: 12px; display: grid; gap: 10px; min-width: 0; }
+.cc.archived { opacity: .6; }
+.cc-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.cc-head .btn.small, .cc .btn.small { padding: 4px 10px; font-size: 13px; min-height: 30px; }
+.cc-ico { font-size: 18px; }
+.cc-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.cc-cell { display: flex; flex-direction: column; gap: 2px; min-width: 0; align-items: flex-start; }
+.cc-amt { background: none; border: 0; padding: 0; color: inherit; font: inherit; font-size: 20px; font-weight: 700; cursor: pointer; text-align: left; }
+.cc-amt:hover { color: var(--accent); }
+.cc-state { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; font-size: 13px; }
+.cc-paid { color: var(--accent); font-weight: 600; }
+.cc-due { color: var(--text-2); }
+.cc-due.soon { color: var(--warning, #d68910); font-weight: 600; }
+.cc-due.late { color: var(--critical); font-weight: 600; }
+.cc-limit { display: grid; gap: 4px; }
+.cc-limit-bar { height: 8px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
+.cc-limit-bar i { display: block; height: 100%; background: var(--cc); border-radius: inherit; }
+.cc-limit-bar.warm i { background: var(--warning, #d68910); }
+.cc-limit-bar.hot i { background: var(--critical); }
+.cc-hist { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; height: 64px; align-items: end; }
+.cc-bar { background: none; border: 0; padding: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 3px; cursor: pointer; color: var(--text-2); font-size: 11px; }
+.cc-bar i { display: block; width: 100%; max-width: 28px; height: var(--h); background: color-mix(in srgb, var(--cc) 55%, transparent); border-radius: 4px 4px 2px 2px; }
+.cc-bar.now i { background: repeating-linear-gradient(135deg, var(--cc) 0 4px, color-mix(in srgb, var(--cc) 45%, transparent) 4px 8px); }
+.cc-bar:hover i { background: var(--cc); }
+.cc-bar.now span { color: var(--text); font-weight: 600; }
+.pay-seg { display: flex; flex-wrap: wrap; width: 100%; }
+.pay-seg button { flex: 1 1 auto; }
+.badge.card-badge { background: color-mix(in srgb, var(--cc) 18%, transparent); color: var(--text); }
+/* Settings on a phone: the way in to Categories, accounts & credit cards (the side menu has it on a computer) */
+.manage-link { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; color: inherit; text-decoration: none; }
+.manage-link .grow { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.manage-ico { font-size: 24px; }
+.manage-link svg { width: 20px; height: 20px; flex: none; color: var(--text-2); }
+/* Phones: the page a swipe brings in slides from that side */
+main.swipe-in-next { animation: swipeInNext .24s ease-out; }
+main.swipe-in-prev { animation: swipeInPrev .24s ease-out; }
+@keyframes swipeInNext { from { transform: translateX(40px); opacity: .4; } to { transform: none; opacity: 1; } }
+@keyframes swipeInPrev { from { transform: translateX(-40px); opacity: .4; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { main.swipe-in-next, main.swipe-in-prev { animation: none; } }
+.shell { overflow-x: clip; } /* a swipe moving the page sideways never scrolls it */
+/* Expense / Income / Transfer (and similar either-or switches in sheets): one bar split into equal parts across the full width */
+.seg.seg-full { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); width: 100%; padding: 4px; gap: 4px; border-radius: 12px; }
+.seg.seg-full button { padding: 10px 8px; border-radius: 9px; font-size: 15px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

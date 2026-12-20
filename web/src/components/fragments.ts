@@ -92,11 +92,11 @@ export function tradeLine(t: Transaction) {
 export function txRow(t: Transaction) {
   if (t.transfer_id) return transferRow(t);
   const { cat, acc, accounts } = data();
-  const c = cat.get(t.category_id), a = acc.get(t.account_id);
+  const c = cat.get(t.category_id), a = acc.get(t.account_id), k = t.card_id ? data().card.get(t.card_id) : undefined;
   const meta = [tradeLine(t), t.note, accounts.length > 1 && !scope() ? a?.name : ''].filter(Boolean).join(' · ');
   return `<button class="tx ${t.exclude_report ? 'excluded' : ''}" data-action="edit-tx" data-id="${esc(t.id)}">
     ${icon(c)}
-    <span class="main"><div class="title">${esc(c?.name || 'Uncategorized')}${t.symbol ? `<span class="badge">${esc(t.symbol)}</span>` : ''}${t.exclude_report ? '<span class="badge">excluded</span>' : ''}</div>
+    <span class="main"><div class="title">${esc(c?.name || 'Uncategorized')}${t.symbol ? `<span class="badge">${esc(t.symbol)}</span>` : ''}${k ? `<span class="badge card-badge" style="--cc:${safeColor(k.color)}" title="Paid with ${esc(k.name)}">💳 ${esc(k.name)}</span>` : ''}${t.exclude_report ? '<span class="badge">excluded</span>' : ''}</div>
     <div class="meta">${esc(meta)}</div></span>
     <span class="amount ${t.amount > 0 ? 'pos' : 'neg'}">${money(t.amount, a?.currency, { sign: t.amount > 0 })}</span></button>`;
 }
