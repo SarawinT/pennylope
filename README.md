@@ -55,9 +55,10 @@ and a built-in MCP server so Claude can answer questions about your money.
   of recent weeks are there instead. It learns from your own history, on the device, offline.
 - **Note suggestions.** Start typing a note and the ones you've written before show up (*"cl"* → *Claude Pro*
   ฿752.68). Pick one and it fills in the note, its category and, if you haven't typed one, last time's amount.
-- **Quick-add on the phone.** One line on Home: type *"lunch 120"*, *"grab 85 yesterday"*, *"+42000 salary"* or
+- **Quick add.** One line on Overview, on the phone and the computer: type *"lunch 120"*, *"grab 85 yesterday"*, *"+42000 salary"* or
   *"ข้าว 50 เมื่อวาน"* and Penny reads the amount, date and account, picks the category, shows what she understood,
-  and files it on **Add** (with Undo). Long-press the app icon for a **Quick add** shortcut.
+  and files it on **Add** (with Undo). On a computer press <kbd>/</kbd> to start typing there; on a phone, long-press
+  the app icon for a **Quick add** shortcut.
 - **Transfers between accounts.** Move money from the bank to cash, or THB into a USD broker account. Both
   balances change; income, expense and reports don't. Across currencies you enter what left and what arrived, and
   the sheet shows the rate.

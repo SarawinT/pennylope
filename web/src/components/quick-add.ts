@@ -1,4 +1,4 @@
-// Quick-add on the phone's Home: one line like "lunch 120 yesterday". Penny reads the amount, date and account,
+// Quick-add on Overview (phone and desktop): one line like "lunch 120 yesterday". Penny reads the amount, date and account,
 // picks the category from past notes, shows what she understood, and files it on Add (with Undo). Anything
 // she can't tell (no category yet) opens the full sheet with what she read filled in.
 import { catSuggestions } from '../data/suggest.ts';
@@ -36,15 +36,15 @@ function read(text: string) {
 }
 
 export function quickAdd() {
-  return `<form class="card quick phone-only" id="quick" autocomplete="off" aria-label="Quick add">
-    <div class="quick-row">${ava('noted', 30)}<input class="input" id="quick-in" placeholder="Lunch 120, grab 85 yesterday…" enterkeyhint="send" aria-label="Quick add: what and how much" aria-describedby="quick-prev" value="${esc(draft)}"><button class="btn primary">Add</button></div>
+  return `<form class="card quick" id="quick" autocomplete="off" aria-label="Quick add">
+    <div class="quick-row">${ava('noted', 30)}<input class="input" id="quick-in" placeholder="Lunch 120, grab 85 yesterday…" aria-keyshortcuts="/" enterkeyhint="send" aria-label="Quick add: what and how much" aria-describedby="quick-prev" value="${esc(draft)}"><button class="btn primary">Add</button></div>
     <div class="quick-prev small" id="quick-prev" aria-live="polite"></div>
   </form>`;
 }
 
 function preview(root: HTMLElement) {
   const el = $('#quick-prev', root);
-  if (!draft.trim()) { el.innerHTML = '<span class="muted">Type what and how much. Penny files it for you.</span>'; return; }
+  if (!draft.trim()) { el.innerHTML = '<span class="muted">Type what and how much. Penny files it for you.<span class="desktop-only"> Press <kbd>/</kbd> to start typing here from anywhere on Overview.</span></span>'; return; }
   const r = read(draft), { acc } = data();
   const parts = [
     r.q.amount === null ? '<span class="qp warn">No amount yet</span>' : `<span class="qp t-${r.type.slice(0, 3)}">${r.type === 'income' ? '📥' : '📤'} ${esc(money(Math.round(r.q.amount * 100), r.cur))}</span>`,
@@ -89,5 +89,5 @@ export function mountQuick(root: HTMLElement) {
   });
 }
 
-/** Put the cursor in the quick-add line (the home-screen shortcut "Quick add"). */
+/** Put the cursor in the quick-add line (the home-screen shortcut "Quick add", or / on Overview). */
 export function focusQuick() { document.querySelector<HTMLInputElement>('#quick-in')?.focus(); }

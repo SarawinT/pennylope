@@ -6,7 +6,7 @@ export interface Section { id: string; name: string; em: string; about: string; 
 
 /** Every section Overview can show, in the default order. Those off by default are the ones to add. */
 export const SECTIONS: readonly Omit<Section, 'wide'>[] = [
-  { id: 'quick', name: 'Quick add', em: '✍️', about: 'Type "lunch 120" to log it (phones only)', on: true, canWide: false },
+  { id: 'quick', name: 'Quick add', em: '✍️', about: 'Type "lunch 120" to log it (/ jumps there on a computer)', on: true, canWide: false },
   { id: 'briefing', name: "Penny's briefing", em: '🐧', about: 'Budgets, unusual spending, payday', on: true, canWide: false },
   { id: 'stats', name: 'Balance and totals', em: '💰', about: "The account's balance, income, expense and net", on: true, canWide: false },
   { id: 'networth', name: 'Net worth', em: '🌐', about: 'Every account added up in your main currency', on: true, canWide: false },
