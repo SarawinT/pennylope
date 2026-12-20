@@ -36,6 +36,8 @@ document.addEventListener('keydown', e => {
   if ((e.key === 'Enter' || e.key === ' ') && t.matches?.('.cbar, .acc-row, .dl-row.link, .slice.link, .goal-row, .goal-hist .row')) { e.preventDefault(); t.dispatchEvent(new MouseEvent('click', { bubbles: true })); }
   // n: new transaction
   if (e.key === 'n' && !e.ctrlKey && !e.metaKey && !isTyping() && !sheet().open) { e.preventDefault(); txEditor(); }
+  // /, on Overview: type in Quick add
+  if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && !isTyping() && !sheet().open && route() === '' && document.querySelector('#quick-in')) { e.preventDefault(); focusQuick(); }
   // h, on Overview: hide or show its amounts
   if (e.key === 'h' && !e.ctrlKey && !e.metaKey && !e.altKey && !isTyping() && !sheet().open && route() === '') { e.preventDefault(); toggleAmounts(); }
 });
