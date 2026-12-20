@@ -1,6 +1,7 @@
 // Reports: totals for a period, the trend chart, spending and income by group, and balance over time.
 import { dateField } from '../components/date-field.ts';
 import { onChange, onClick } from '../app/actions.ts';
+import { mountSticky, stickyMark } from '../components/sticky.ts';
 import { defineView, render } from '../app/router.ts';
 import { barChart, lineChart } from '../components/charts.ts';
 import { catBars, catDonut, keyOptions, mountDonuts, scopePicker, stat } from '../components/fragments.ts';
@@ -70,7 +71,7 @@ defineView('reports', {
       const cats = reportCats();
       noteCats(cats);
       return `<div class="page-head">${scene('reports', 56)}<h1>Reports</h1>${phoneSync()}${scopePicker()}</div>
-      <div class="toolbar st-toolbar">${modeSeg()}${statementTools(r.mode)}${catPicker()}${exportButtons()}</div>
+      ${stickyMark}<div class="toolbar st-toolbar sticky-bar">${modeSeg()}${statementTools(r.mode)}${catPicker()}${exportButtons()}</div>
       ${filterChip()}
       ${statementHtml(r.mode, cats)}`;
     }
@@ -97,7 +98,7 @@ defineView('reports', {
         + stat('Transactions', String(T.n), T.n ? `${money(Math.round(sum / T.n), cur)} on average` : '', '', '🧾', 't-acc');
     };
     return `<div class="page-head">${scene('reports', 56)}<h1>Reports</h1>${phoneSync()}${scopePicker()}</div>
-    <div class="toolbar">${modeSeg()}<select class="input" data-action="report-preset" aria-label="Period">${PRESETS.map(([k, l]) => `<option value="${k}" ${r.preset === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+    ${stickyMark}<div class="toolbar sticky-bar">${modeSeg()}<select class="input" data-action="report-preset" aria-label="Period">${PRESETS.map(([k, l]) => `<option value="${k}" ${r.preset === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
       ${catPicker()}
       ${r.preset === 'custom' ? dateField(from, 'data-action="report-date" data-key="from" aria-label="From"') + dateField(to, 'data-action="report-date" data-key="to" aria-label="To"') : `<span class="muted small">${esc(from)} → ${esc(to)}</span>`}</div>
     ${filterChip()}
@@ -118,6 +119,7 @@ defineView('reports', {
   mount(root) {
     const port = stockScope();
     if (port) { portfolioMount(root, port); return; }
+    mountSticky(root);
     if (ui.report.mode !== 'explore') { statementMount(root, ui.report.mode, reportCats()); return; }
     const [from, to] = reportRange(), cur = currency(), months = monthsBetween(from, to), cats = reportCats();
     const format = (v: number) => money(v, cur), axis = (v: number) => short(v / 100);

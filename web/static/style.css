@@ -844,3 +844,15 @@ table.heatmap tr.child td.hm { height: 24px; }
 @media (max-width: 899px) {
   .hc-grip, .hc-wide, .hc-wide-gap { display: none; }
 }
+/* Reports: the period and filter bar stays at the top while you scroll */
+.sticky-mark { height: 0; }
+.sticky-bar { position: sticky; top: 0; z-index: 20; background: var(--page); margin: 0 -28px 16px; padding: 10px 28px; transition: box-shadow .15s; }
+.sticky-bar.stuck { box-shadow: 0 8px 16px -12px rgba(0, 0, 0, .45); border-bottom: 1px solid var(--border); }
+@media (max-width: 899px) {
+  .sticky-bar { margin: 0 -14px 12px; padding: 8px 14px; }
+  .sticky-bar.stuck { padding-top: calc(8px + env(safe-area-inset-top)); }
+  /* on a phone, once stuck, keep only the period: the stepper (or the range picker in Explore) */
+  .sticky-bar.stuck > :not(.month-nav):not([data-action="report-preset"]) { display: none !important; }
+  .sticky-bar.stuck > [data-action="report-preset"] { flex: 1 1 100%; }
+}
+@media print { .sticky-bar { position: static; } }
