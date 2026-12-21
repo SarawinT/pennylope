@@ -183,3 +183,46 @@ func TestMonthIndex(t *testing.T) {
 		t.Fatalf("month difference %d", d)
 	}
 }
+
+func TestAdjustBalance(t *testing.T) {
+	s := newStore(t)
+	call(t, s, "create_account", `{"name":"Cash","initial_balance":1000}`)
+
+	up := call(t, s, "adjust_balance", `{"account":"Cash","balance":1250.5,"date":"2026-12-20"}`)
+	if up["adjustment"] != 250.5 || up["previous_balance"] != 1000.0 || up["balance"] != 1250.5 {
+		t.Fatalf("up: %v", up)
+	}
+	down := call(t, s, "adjust_balance", `{"account":"Cash","balance":900}`)
+	if down["adjustment"] != -350.5 {
+		t.Fatalf("down: %v", down)
+	}
+	if b := balances(t, s)["Cash"]; b != 900 {
+		t.Fatalf("balance %v, want 900", b)
+	}
+	same := call(t, s, "adjust_balance", `{"account":"Cash","balance":900}`)
+	if same["adjustment"] != 0.0 || same["transaction_id"] != nil {
+		t.Fatalf("no-op: %v", same)
+	}
+
+	txs := call(t, s, "search_transactions", `{"query":"Adjust Balance"}`)["transactions"].([]any)
+	if len(txs) != 2 {
+		t.Fatalf("got %d adjustments", len(txs))
+	}
+	cats := map[string]bool{}
+	for _, x := range txs {
+		m := x.(map[string]any)
+		if m["exclude_report"] != true {
+			t.Errorf("adjustment not excluded from reports: %v", m)
+		}
+		cats[m["category"].(string)] = true
+	}
+	if !cats["Other Income"] || !cats["Other Expense"] {
+		t.Errorf("categories %v", cats)
+	}
+	// reports leave them out: only the initial balance counts as income
+	sum := call(t, s, "get_summary", `{"group_by":"all"}`)
+	if b, _ := json.Marshal(sum); !strings.Contains(string(b), `"income":1000`) || strings.Contains(string(b), `"expense":350.5`) {
+		t.Errorf("summary includes adjustments: %s", b)
+	}
+	callErr(t, s, "adjust_balance", `{"account":"Cash"}`, "balance is required")
+}

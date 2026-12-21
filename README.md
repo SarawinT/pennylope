@@ -48,6 +48,8 @@ and a built-in MCP server so Claude can answer questions about your money.
   same layout.
 - **Hide amounts:** the eye on Overview (or <kbd>h</kbd> there) shows Overview's amounts as ฿••••• on that device until
   you switch it back, for opening the app where others can see the screen. Other pages show amounts as usual.
+- **Adjust a balance.** Edit an account and type what it really holds in **Balance**: Pennylope adds an *Adjust Balance*
+  transaction for the difference (Other Income or Other Expense), left out of reports so it doesn't count as spending.
 - **Credit cards.** Add a card in **Categories & Accounts** (statement closing day, due day, limit), then mark a
   transaction **Paid with** it. The money leaves the account right away, as before; the card adds up each statement:
   what's on the last one and when it's due (**Mark paid** once you've paid it), this cycle so far, how much of the
@@ -290,7 +292,7 @@ Changes Claude makes show up in the open app within a couple of seconds, and rea
 
 | Area | Tools |
 |---|---|
-| Accounts | `list_accounts`, `create_account`, `update_account` (Saving or Stock account) |
+| Accounts | `list_accounts`, `create_account`, `update_account` (Saving or Stock account), `adjust_balance` |
 | Categories | `list_categories`, `create_category`, `update_category` (rename, regroup, merge, delete) |
 | Transactions | `search_transactions`, `add_transaction`, `add_transactions`, `update_transaction`, `delete_transaction` (with symbol, shares and price in stock accounts) |
 | Transfers | `add_transfer`, `update_transfer`, `link_transfer` (turn an expense + income pair into a transfer) |

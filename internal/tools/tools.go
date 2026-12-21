@@ -141,6 +141,9 @@ func All() []Tool {
 		{Name: "update_account", Description: "Rename, archive, or change the currency or type of an account.",
 			InputSchema: obj(map[string]any{"account": str("Account name or id"), "name": str("New name"), "currency": str("Currency code"), "type": accountTypeArg, "archived": boolean("Archived")}, "account"),
 			handler:     updateAccount},
+		{Name: "adjust_balance", Description: "Set an account's balance to what it really is now: adds one transaction for the difference (note \"Adjust Balance\", category Other Income or Other Expense) that's left out of income/expense reports. Nothing is added when the balance already matches.",
+			InputSchema: obj(map[string]any{"account": str("Account name or id"), "balance": num("The account's real balance now, in its currency (major units)"), "date": str("Date of the adjustment, YYYY-MM-DD (default today)")}, "account", "balance"),
+			handler:     adjustBalance},
 	}
 	list = append(list, transferTools()...)
 	list = append(list, cardTools()...)
@@ -1275,4 +1278,69 @@ func updateAccount(s *store.Store, raw json.RawMessage) (any, error) {
 	}
 	_, err = s.Put("accounts", id, acc.Data(), false)
 	return map[string]any{"id": id, "name": acc.Name, "currency": acc.Currency, "type": acc.Type, "archived": acc.Archived}, err
+}
+
+// adjustBalance adds the transaction that brings an account's balance to the one given, like Money Lover's
+// "Adjust Balance": Other Income when it goes up, Other Expense when it goes down, excluded from reports.
+func adjustBalance(s *store.Store, raw json.RawMessage) (any, error) {
+	var a struct {
+		Account, Date string
+		Balance       *float64
+	}
+	if err := decode(raw, &a); err != nil {
+		return nil, err
+	}
+	if a.Balance == nil {
+		return nil, fmt.Errorf("balance is required")
+	}
+	id, err := resolve(s, "accounts", a.Account)
+	if err != nil {
+		return nil, err
+	}
+	if a.Date == "" {
+		a.Date = today()
+	} else if err := validDate(a.Date); err != nil {
+		return nil, err
+	}
+	as, err := s.Accounts()
+	if err != nil {
+		return nil, err
+	}
+	var acc store.Account
+	for _, x := range as {
+		if x.ID == id {
+			acc = x
+		}
+	}
+	diff := toMinor(*a.Balance) - acc.Balance
+	res := map[string]any{"account": acc.Name, "currency": acc.Currency, "previous_balance": toMajor(acc.Balance), "balance": toMajor(acc.Balance + diff), "adjustment": toMajor(diff)}
+	if diff == 0 {
+		return res, nil
+	}
+	typ, name := "income", "Other Income"
+	if diff < 0 {
+		typ, name = "expense", "Other Expense"
+	}
+	var changes []store.Change
+	cid := ""
+	cs, _ := s.Categories()
+	for _, c := range cs {
+		if c.AccountID == id && strings.EqualFold(c.Name, name) {
+			cid = c.ID
+			break
+		}
+	}
+	if cid == "" {
+		cid = store.NewID()
+		icon, color := defaultStyle(typ)
+		changes = append(changes, store.Change{Table: "categories", ID: cid, Data: store.Category{Name: name, Type: typ, Icon: icon, Color: color, AccountID: id}.Data()})
+	}
+	t := store.Transaction{Date: a.Date, Amount: diff, AccountID: id, CategoryID: cid, Note: "Adjust Balance", ExcludeReport: true}
+	tid := store.NewID()
+	changes = append(changes, store.Change{Table: "transactions", ID: tid, Data: t.Data()})
+	if err := s.PutMany(changes); err != nil {
+		return nil, err
+	}
+	res["transaction_id"] = tid
+	return res, nil
 }
